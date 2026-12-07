@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { supabase } from "@/lib/supabase/client";
 import { Book } from "@/components/book/Book";
 
@@ -63,13 +63,30 @@ function Bookplate({ name, setName }: { name: string; setName: (n: string) => vo
   );
 }
 
+/** Why a sign-in link failed, if the address says so. */
+function readLinkError(): string | null {
+  if (typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
+  const code = params.get("error_code"), description = params.get("error_description");
+  if (!code && !description) return null;
+  if (code === "otp_expired" || /expired|invalid/i.test(description ?? "")) {
+    return "That link has expired or was already used. Each link works once, so send yourself a fresh one.";
+  }
+  return description ?? "That link didn't work. Send yourself a fresh one.";
+}
+
 export function SignIn() {
   const stored = useSyncExternalStore(noop, () => localStorage.getItem(OWNER_KEY) ?? "", () => "");
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const name = nameDraft ?? stored;
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
-  const [error, setError] = useState<string | null>(null);
+  // A link that failed comes back with the reason in the address; say it in plain words.
+  const [error, setError] = useState<string | null>(readLinkError);
+  useEffect(() => {
+    if (/error/.test(window.location.hash + window.location.search)) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+  const googleOn = process.env.NEXT_PUBLIC_GOOGLE_SIGN_IN === "on";
 
   const setName = (n: string) => {
     setNameDraft(n);
@@ -101,28 +118,32 @@ export function SignIn() {
       <h1 className="hand" style={{ margin: 0, fontSize: 76, fontWeight: 700, lineHeight: 1 }}>Sign in</h1>
       {state === "sent" ? (
         <div role="status" style={{ marginTop: 24 }}>
-          <p className="serif" style={{ fontSize: 20, lineHeight: 1.5 }}>A link is on its way to <strong>{email}</strong>. Open it on this device to open your journal.</p>
+          <p className="serif" style={{ fontSize: 20, lineHeight: 1.5 }}>A link is on its way to <strong>{email}</strong>. Open it on any device to open your journal there. You&rsquo;ll stay signed in on that device until you sign out.</p>
           <button type="button" onClick={() => setState("idle")} className="hand ink-link" style={{ fontSize: 22, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", padding: 0 }}>use a different email</button>
         </div>
       ) : (
         <>
           <p className="serif" style={{ margin: "12px 0 0", fontSize: 18, lineHeight: 1.5, color: "var(--pencil)" }}>
-            Write your email on the line and we&rsquo;ll send you a link to open your journal.
+            Write your email on the line and we&rsquo;ll send you a link to open your journal. There&rsquo;s no password: you stay signed in, and whenever you&rsquo;re signed out, a new link brings you back.
           </p>
           <div style={{ marginTop: 44, display: "flex", flexDirection: "column", gap: 34 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
               <label htmlFor="email" className="mono" style={{ fontSize: 13, color: "var(--pencil)" }}>email</label>
               <input id="email" type="email" autoComplete="email" placeholder="your email" value={email} onChange={(e) => setEmail(e.target.value)} className="line-input serif" style={{ fontSize: 22, padding: "8px 2px" }} />
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <div style={{ flex: 1, borderTop: "1.4px dashed var(--pencil-soft)" }} />
-              <span className="hand" style={{ fontSize: 22, color: "var(--pencil)" }}>or</span>
-              <div style={{ flex: 1, borderTop: "1.4px dashed var(--pencil-soft)" }} />
-            </div>
-            <button type="button" onClick={() => void google()} className="label-btn" style={{ alignSelf: "flex-start", minHeight: 52, padding: "6px 22px", display: "flex", alignItems: "center", gap: 12, fontSize: 26, transform: "rotate(-1.2deg)" }}>
-              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M19 7.5 A8.5 8.5 0 1 0 20.5 13 H12.5" fill="none" stroke="#3A5A8C" strokeWidth="2.4" strokeLinecap="round" /></svg>
-              Continue with Google
-            </button>
+            {googleOn && (
+              <>
+                <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                  <div style={{ flex: 1, borderTop: "1.4px dashed var(--pencil-soft)" }} />
+                  <span className="hand" style={{ fontSize: 22, color: "var(--pencil)" }}>or</span>
+                  <div style={{ flex: 1, borderTop: "1.4px dashed var(--pencil-soft)" }} />
+                </div>
+                <button type="button" onClick={() => void google()} className="label-btn" style={{ alignSelf: "flex-start", minHeight: 52, padding: "6px 22px", display: "flex", alignItems: "center", gap: 12, fontSize: 26, transform: "rotate(-1.2deg)" }}>
+                  <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M19 7.5 A8.5 8.5 0 1 0 20.5 13 H12.5" fill="none" stroke="#3A5A8C" strokeWidth="2.4" strokeLinecap="round" /></svg>
+                  Continue with Google
+                </button>
+              </>
+            )}
           </div>
         </>
       )}
