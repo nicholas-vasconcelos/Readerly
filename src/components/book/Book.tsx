@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { SECTIONS, type SectionId } from "@/lib/design";
 import { PenSvg } from "./Pen";
 import { useViewport } from "./useViewport";
@@ -23,6 +23,11 @@ export type BookProps = {
   leftStyle?: CSSProperties;
   /** Changes whenever a new spread opens, to replay the entry motion. */
   spreadKey: string;
+  /**
+   * Where the spread sits in the book, for the page turn: thousands are the section, the rest the
+   * page inside it. A higher number turns forward; jumping sections riffles several leaves.
+   */
+  turnOrder?: number;
   showTabs?: boolean;
   showPen?: boolean;
   ribbon?: boolean;
@@ -77,33 +82,107 @@ export function Book(props: BookProps) {
   return mobile ? <MobileBook {...props} /> : <DesktopBook {...props} />;
 }
 
-function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, spreadKey, showTabs = true, showPen = true, ribbon = true, onTab, onPen, onPrev, onNext, desk, overlay }: BookProps) {
+type Turn = { seq: number; dir: 1 | -1; n: number; fromLeft: ReactNode; fromRight: ReactNode; fromFolios?: [ReactNode, ReactNode] };
+
+const TURN_MS = 450;
+const RIFFLE_MS = 300;
+const RIFFLE_SPAN = 400;
+const turnLength = (t: Turn) => (t.n === 1 ? TURN_MS : (t.n - 1) * (RIFFLE_SPAN / (t.n - 1)) + RIFFLE_MS);
+
+/**
+ * Turns the page when the spread changes: one leaf curls over in 450 ms, or several riffle past
+ * when jumping chapters. With reduced motion the spread simply cross-fades.
+ */
+function usePageTurn(spreadKey: string, turnOrder: number, left: ReactNode, right: ReactNode, folios?: [ReactNode, ReactNode]) {
+  const [turn, setTurn] = useState<Turn | null>(null);
+  const shown = useRef({ key: spreadKey, order: turnOrder, left, right, folios });
+  const seq = useRef(0);
+
+  useLayoutEffect(() => {
+    const prev = shown.current;
+    if (prev.key === spreadKey) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const from = Math.floor(prev.order / 1000), to = Math.floor(turnOrder / 1000);
+    const dir: 1 | -1 = turnOrder >= prev.order ? 1 : -1;
+    const n = from === to ? 1 : Math.min(5, Math.abs(to - from));
+    const t: Turn = { seq: ++seq.current, dir, n, fromLeft: prev.left, fromRight: prev.right, fromFolios: prev.folios };
+    // The outgoing spread is only known after the new one renders, so the turn starts here, before paint.
+    setTurn(t);
+    const timer = setTimeout(() => setTurn((cur) => (cur?.seq === t.seq ? null : cur)), turnLength(t) + 30);
+    return () => clearTimeout(timer);
+  }, [spreadKey, turnOrder]);
+
+  // Remember what is on the pages now, for the next turn.
+  useEffect(() => { shown.current = { key: spreadKey, order: turnOrder, left, right, folios }; });
+  return turn;
+}
+
+function Leaf({ turn, k, front, back }: { turn: Turn; k: number; front: ReactNode; back: ReactNode }) {
+  const fwd = turn.dir === 1;
+  const dur = turn.n === 1 ? TURN_MS : RIFFLE_MS;
+  const delay = turn.n === 1 ? 0 : Math.round(k * (RIFFLE_SPAN / (turn.n - 1)));
+  const face: CSSProperties = { position: "absolute", inset: 0, overflow: "hidden", boxSizing: "border-box", backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" };
+  const shade = (side: "l" | "r"): CSSProperties => ({ position: "absolute", inset: 0, pointerEvents: "none", background: `linear-gradient(${side === "l" ? 270 : 90}deg, rgba(30,20,10,.28), rgba(30,20,10,0) 60%)`, animation: `leaf-shade ${dur}ms ease-in-out ${delay}ms both` });
+  return (
+    <div aria-hidden="true" style={{
+      position: "absolute", top: 12, left: fwd ? 602 : 14, width: PAGE_W, height: PAGE_H, zIndex: 3 + turn.n - k,
+      transformOrigin: fwd ? "left center" : "right center", transformStyle: "preserve-3d", pointerEvents: "none",
+      animation: `${fwd ? "leaf-forward" : "leaf-back"} ${dur}ms ease-in-out ${delay}ms both`,
+    }}>
+      <div className={`dots ${fwd ? "page-right" : "page-left"}`} style={{ ...face, borderRadius: fwd ? "0 6px 6px 0" : "6px 0 0 6px" }}>
+        {front}
+        <div style={shade(fwd ? "l" : "r")} />
+      </div>
+      <div className={`dots ${fwd ? "page-left" : "page-right"}`} style={{ ...face, transform: "rotateY(180deg)", borderRadius: fwd ? "6px 0 0 6px" : "0 6px 6px 0" }}>
+        {back}
+      </div>
+    </div>
+  );
+}
+
+function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, spreadKey, turnOrder = 0, showTabs = true, showPen = true, ribbon = true, onTab, onPen, onPrev, onNext, desk, overlay }: BookProps) {
   const { w, h, tablet } = useViewport();
   const scale = Math.min(w / STAGE_W, h / STAGE_H) * (tablet ? 1.02 : 1);
+  const turn = usePageTurn(spreadKey, turnOrder, left, right, folios);
+
+  // During a forward turn the old left page stays put until the leaf covers it, and the new right
+  // page waits underneath; a backward turn is the mirror image.
+  const baseLeft = turn?.dir === 1 ? turn.fromLeft : left;
+  const baseRight = turn?.dir === -1 ? turn.fromRight : right;
+  const baseFolios: [ReactNode, ReactNode] | undefined = turn
+    ? [turn.dir === 1 ? turn.fromFolios?.[0] : folios?.[0], turn.dir === -1 ? turn.fromFolios?.[1] : folios?.[1]]
+    : folios;
+  const plain = <span />;
+
   return (
     <main className={tablet ? "" : "desk"} style={{ position: "fixed", inset: 0, overflow: "hidden", background: tablet ? "var(--desk)" : undefined }}>
       {desk}
       <div style={{ position: "absolute", left: "50%", top: "50%", width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})`, transformOrigin: "center" }}>
-        <div style={{ position: "absolute", left: 70, top: 50, width: BOOK_W, height: BOOK_H }}>
+        <div style={{ position: "absolute", left: 70, top: 50, width: BOOK_W, height: BOOK_H, perspective: 2600 }}>
           {showTabs && <Tabs active={active} onTab={onTab} />}
           <div style={{ position: "absolute", inset: 0, background: "var(--cover)", borderRadius: 10, boxShadow: "0 26px 40px rgba(0,0,0,.45)" }} />
-          <section key={`l-${spreadKey}`} className={`settle ${leftClassName ?? "dots page-left"}`}
+          <section key={turn?.dir === 1 ? `l-turn-${turn.seq}` : `l-${spreadKey}`} className={`${turn ? "" : "settle"} ${leftClassName ?? "dots page-left"}`}
             style={{ position: "absolute", left: 14, top: 12, width: PAGE_W, height: PAGE_H, borderRadius: "6px 0 0 6px", boxSizing: "border-box", overflow: "hidden", ...leftStyle }}>
-            {left}
-            {folios?.[0] != null && <Folio side="left" onClick={onPrev}>{folios[0]}</Folio>}
+            {baseLeft}
+            {baseFolios?.[0] != null && <Folio side="left" onClick={turn ? undefined : onPrev}>{baseFolios[0]}</Folio>}
           </section>
-          <section key={`r-${spreadKey}`} className="settle dots page-right"
+          <section key={turn?.dir === -1 ? `r-turn-${turn.seq}` : `r-${spreadKey}`} className={`${turn ? "" : "settle"} dots page-right`}
             style={{ position: "absolute", right: 14, top: 12, width: PAGE_W, height: PAGE_H, borderRadius: "0 6px 6px 0", boxSizing: "border-box", overflow: "hidden" }}>
-            {right}
-            {folios?.[1] != null && <Folio side="right" onClick={onNext}>{folios[1]}</Folio>}
+            {baseRight}
+            {baseFolios?.[1] != null && <Folio side="right" onClick={turn ? undefined : onNext}>{baseFolios[1]}</Folio>}
           </section>
-          <div aria-hidden="true" style={{ position: "absolute", left: 597, top: 12, width: 6, height: PAGE_H, background: "var(--gutter)" }} />
+          {turn && Array.from({ length: turn.n }, (_, k) => (
+            <Leaf key={`${turn.seq}-${k}`} turn={turn} k={k}
+              front={k === 0 ? (turn.dir === 1 ? turn.fromRight : turn.fromLeft) : plain}
+              back={k === turn.n - 1 ? (turn.dir === 1 ? left : right) : plain} />
+          ))}
+          <div aria-hidden="true" style={{ position: "absolute", left: 597, top: 12, width: 6, height: PAGE_H, background: "var(--gutter)", zIndex: turn ? 10 : undefined }} />
           {ribbon && (
-            <div aria-hidden="true" style={{ position: "absolute", left: 600, top: 742, width: 470, height: 24, background: "var(--ribbon)", transform: "rotate(3deg)", transformOrigin: "left center", clipPath: "polygon(0 0,100% 0,96% 50%,100% 100%,0 100%)", pointerEvents: "none" }} />
+            <div aria-hidden="true" style={{ position: "absolute", left: 600, top: 742, width: 470, height: 24, background: "var(--ribbon)", transform: "rotate(3deg)", transformOrigin: "left center", clipPath: "polygon(0 0,100% 0,96% 50%,100% 100%,0 100%)", pointerEvents: "none", zIndex: 11 }} />
           )}
           {showPen && (
             <button type="button" className="pen" onClick={onPen} aria-label="Add a book (N)" title="I finished a book (N)"
-              style={{ position: "absolute", left: 578, top: -46, width: 44, height: 260, padding: 0, background: "transparent", border: "none", cursor: "pointer" }}>
+              style={{ position: "absolute", left: 578, top: -46, width: 44, height: 260, padding: 0, background: "transparent", border: "none", cursor: "pointer", zIndex: 12 }}>
               <PenSvg />
             </button>
           )}

@@ -189,6 +189,14 @@ body {
 .falling { animation: falling 2.6s ease-in-out infinite; }
 @keyframes falling { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 
+/* Page turns: a leaf swings over the gutter, darkening as it lifts. */
+@keyframes leaf-forward { from { transform: rotateY(0deg); } to { transform: rotateY(-180deg); } }
+@keyframes leaf-back { from { transform: rotateY(0deg); } to { transform: rotateY(180deg); } }
+@keyframes leaf-shade { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  /* No page turns: the new spread cross-fades in instead. */
+  .settle { animation: crossfade 0.25s ease-out !important; }
 }
+@keyframes crossfade { from { opacity: 0; } to { opacity: 1; } }

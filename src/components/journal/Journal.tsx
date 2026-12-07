@@ -152,8 +152,8 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (adding || goalState.picking || t.closest("input, textarea, select, [contenteditable]")) return;
+      const t = e.target;
+      if (adding || goalState.picking || (t instanceof Element && t.closest("input, textarea, select, [contenteditable]"))) return;
       if (e.key === "n" || e.key === "N") { e.preventDefault(); setAdding(true); }
       else if (e.key === "ArrowRight") next();
       else if (e.key === "ArrowLeft") prev();
@@ -226,6 +226,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
       <Book
         active={sectionIndex(view.s)}
         spreadKey={`${view.s}-${view.p}-${view.id ?? ""}`}
+        turnOrder={sectionIndex(view.s) * 1000 + view.p * 2 + (view.id ? 1 : 0)}
         left={left}
         right={right}
         folios={[folio, folio + 1]}
