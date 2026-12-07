@@ -3,6 +3,7 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
+import { genreColour } from "@/lib/design";
 import type { Book, Entry, Goal, GoalBook, Profile, Read } from "@/lib/types";
 
 export type NewBook = Omit<Book, "id" | "user_id">;
@@ -20,6 +21,8 @@ export type JournalState = {
   year: number;
   reload: () => Promise<void>;
   addRead: (book: NewBook, fields: EntryFields) => Promise<Read>;
+  /** Keeps a book in the library without a reading entry, e.g. one planned for the goal. */
+  addBook: (book: NewBook) => Promise<Book>;
   updateEntry: (id: string, fields: EntryFields) => Promise<void>;
   updateBook: (id: string, fields: Partial<NewBook>) => Promise<void>;
   deleteEntry: (id: string) => Promise<void>;
@@ -110,6 +113,17 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
     return { ...entry, book };
   }, [books, user.id]);
 
+  const addBook = useCallback<JournalState["addBook"]>(async (newBook) => {
+    const existing = (newBook.isbn13 && books.find((b) => b.isbn13 === newBook.isbn13))
+      || books.find((b) => b.title.toLowerCase() === newBook.title.toLowerCase() && b.authors.join() === newBook.authors.join());
+    if (existing) return existing;
+    const res = await supabase().from("books").insert({ ...newBook, user_id: user.id }).select().single();
+    fail(res.error);
+    const book = res.data as Book;
+    setBooks((prev) => [...prev, book]);
+    return book;
+  }, [books, user.id]);
+
   const updateEntry = useCallback<JournalState["updateEntry"]>(async (id, fields) => {
     const res = await supabase().from("reading_entries").update(fields).eq("id", id).select().single();
     fail(res.error);
@@ -158,7 +172,7 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
 
   const value: JournalState = {
     user, profile, books, reads, goal, goalBooks, loading, error, year,
-    reload, addRead, updateEntry, updateBook, deleteEntry, updateProfile, saveGoal, setGoalBooks,
+    reload, addRead, addBook, updateEntry, updateBook, deleteEntry, updateProfile, saveGoal, setGoalBooks,
   };
   return <JournalContext value={value}>{children}</JournalContext>;
 }
@@ -167,3 +181,16 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
 export const finished = (reads: Read[]) => reads.filter((r) => r.status === "finished");
 export const finishedIn = (reads: Read[], year: number) =>
   finished(reads).filter((r) => r.finished_at?.startsWith(String(year)));
+
+/** The marker colour of one read: its own, or its genre's. */
+export const readColour = (r: Read, custom?: Record<string, string>) => r.colour ?? genreColour(r.genre, custom);
+
+/** Finished this year, oldest first, counting re-reads only when the goal says so. */
+export function yearReads(reads: Read[], year: number, countRereads = true): Read[] {
+  return finishedIn(reads, year)
+    .filter((r) => countRereads || !r.is_reread)
+    .sort((a, b) => (a.finished_at! < b.finished_at! ? -1 : a.finished_at! > b.finished_at! ? 1 : a.created_at < b.created_at ? -1 : 1));
+}
+
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const monthOf = (r: Read) => Number(r.finished_at!.slice(5, 7)) - 1;
