@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. In development, http://localhost:3000/journal?demo opens a sample journal without signing in (nothing is saved).
+Open http://localhost:3000. In development, http://localhost:3000/journal?demo opens a sample journal without signing in (nothing is saved), and http://localhost:3000/shelf/demo shows a sample public shelf.
 
 ### Supabase setup
 
@@ -27,14 +27,28 @@ Open http://localhost:3000. In development, http://localhost:3000/journal?demo o
 2. In **Authentication > URL Configuration**, set the Site URL to your deployed address and add `http://localhost:3000/**` and your Vercel preview URLs to the redirect allow list, so magic links land back on `/journal`.
 3. To use "Continue with Google", enable the Google provider in **Authentication > Providers**.
 
+## What's in the journal
+
+- **Contents, Reading log, book pages**: every read, with rating, format, review and dates.
+- **Bookshelf**: this year's spines, sorted by genre, rating, format or month.
+- **Yearly goal**: a thermometer, a stack of books and a "Next up" list.
+- **Trackers**: books per month, ratings, page counts, formats, genres.
+- **Book Tetris**: each book drops in as a piece shaped by its genre.
+- **Spreads**: free pages built from headings, sticky notes, stickers, washi tape, book photos and live trackers. Drag pieces anywhere (across the gutter too), nudge them with the arrow keys, and they save themselves.
+- **Sharing**: "share" on the desk turns the open spread into a square picture, a story picture (the pages stacked) or an A4 print, with an optional caption. The picture is made in the browser.
+- **Inside back cover (settings)**: paper (dots, lined, plain, kraft), cover cloth colour, the colour keys, Goodreads or StoryGraph CSV import, account and data download, and the public shelf switch.
+- **Public shelf**: with the switch on, `/shelf/<handle>` shows a read-only card and this year's spines. It is not indexed by search engines.
+
+Page turns are animated as leaves turning over; with "reduce motion" on they become a quick fade.
+
 ## Project layout
 
 ```
-src/app/                 routes: / (cover), /journal (the book)
+src/app/                 routes: / (cover), /journal (the book), /shelf/[handle] (public shelf)
 src/components/book/     the book shell: spreads, tabs, pen, mobile single-page view
 src/components/pages/    one file per page of the journal
 src/components/journal/  sign-in gate, navigation, keyboard shortcuts
-src/lib/                 design tokens, Supabase client, data store, book lookup
+src/lib/                 design tokens, Supabase client, data store, book lookup, CSV import
 supabase/migrations/     database schema and policies
 ```
 
