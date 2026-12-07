@@ -23,6 +23,8 @@ export type JournalState = {
   addRead: (book: NewBook, fields: EntryFields) => Promise<Read>;
   /** Keeps a book in the library without a reading entry, e.g. one planned for the goal. */
   addBook: (book: NewBook) => Promise<Book>;
+  /** Adds many reads at once (an import), skipping ones already in the journal. */
+  importReads: (rows: { book: NewBook; fields: EntryFields }[]) => Promise<{ added: number; already: number }>;
   updateEntry: (id: string, fields: EntryFields) => Promise<void>;
   updateBook: (id: string, fields: Partial<NewBook>) => Promise<void>;
   deleteEntry: (id: string) => Promise<void>;
@@ -124,6 +126,46 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
     return book;
   }, [books, user.id]);
 
+  const importReads = useCallback<JournalState["importReads"]>(async (rows) => {
+    const db = supabase();
+    const keyOf = (b: { title: string; authors: string[] }) => `${b.title.toLowerCase()}|${b.authors.join().toLowerCase()}`;
+    const byIsbn = new Map(books.filter((b) => b.isbn13).map((b) => [b.isbn13!, b]));
+    const byKey = new Map(books.map((b) => [keyOf(b), b]));
+    const find = (nb: NewBook) => (nb.isbn13 && byIsbn.get(nb.isbn13)) || byKey.get(keyOf(nb));
+
+    const toCreate: NewBook[] = [];
+    const seen = new Set<string>();
+    for (const { book } of rows) {
+      const k = book.isbn13 ?? keyOf(book);
+      if (!find(book) && !seen.has(k)) { seen.add(k); toCreate.push(book); }
+    }
+    const created: Book[] = [];
+    for (let i = 0; i < toCreate.length; i += 200) {
+      const res = await db.from("books").insert(toCreate.slice(i, i + 200).map((b) => ({ ...b, user_id: user.id }))).select();
+      fail(res.error);
+      created.push(...((res.data ?? []) as Book[]));
+    }
+    created.forEach((b) => { if (b.isbn13) byIsbn.set(b.isbn13, b); byKey.set(keyOf(b), b); });
+
+    const have = new Set(entries.map((e) => `${e.book_id}|${e.status}|${e.finished_at ?? ""}`));
+    const newEntries = rows.flatMap(({ book, fields }) => {
+      const b = find(book)!;
+      const k = `${b.id}|${fields.status ?? "finished"}|${fields.finished_at ?? ""}`;
+      if (have.has(k)) return [];
+      have.add(k);
+      return [{ ...fields, book_id: b.id, user_id: user.id }];
+    });
+    const inserted: Entry[] = [];
+    for (let i = 0; i < newEntries.length; i += 200) {
+      const res = await db.from("reading_entries").insert(newEntries.slice(i, i + 200)).select();
+      fail(res.error);
+      inserted.push(...((res.data ?? []) as Entry[]).map((x) => ({ ...x, rating: x.rating == null ? null : Number(x.rating) })));
+    }
+    setBooks((prev) => [...prev, ...created]);
+    setEntries((prev) => [...inserted, ...prev].sort((a, b) => (b.finished_at ?? "9999").localeCompare(a.finished_at ?? "9999")));
+    return { added: inserted.length, already: rows.length - newEntries.length };
+  }, [books, entries, user.id]);
+
   const updateEntry = useCallback<JournalState["updateEntry"]>(async (id, fields) => {
     const res = await supabase().from("reading_entries").update(fields).eq("id", id).select().single();
     fail(res.error);
@@ -172,7 +214,7 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
 
   const value: JournalState = {
     user, profile, books, reads, goal, goalBooks, loading, error, year,
-    reload, addRead, addBook, updateEntry, updateBook, deleteEntry, updateProfile, saveGoal, setGoalBooks,
+    reload, addRead, addBook, importReads, updateEntry, updateBook, deleteEntry, updateProfile, saveGoal, setGoalBooks,
   };
   return <JournalContext value={value}>{children}</JournalContext>;
 }
@@ -182,8 +224,13 @@ export const finished = (reads: Read[]) => reads.filter((r) => r.status === "fin
 export const finishedIn = (reads: Read[], year: number) =>
   finished(reads).filter((r) => r.finished_at?.startsWith(String(year)));
 
-/** The marker colour of one read: its own, or its genre's. */
-export const readColour = (r: Read, custom?: Record<string, string>) => r.colour ?? genreColour(r.genre, custom);
+/**
+ * The marker colour of one read: a colour picked for that book, else its genre's colour from the
+ * reader's key. A stored colour equal to the genre's default counts as "not picked", so changing
+ * the key recolours older books too.
+ */
+export const readColour = (r: Read, custom?: Record<string, string>) =>
+  r.colour && r.colour.toLowerCase() !== genreColour(r.genre).toLowerCase() ? r.colour : genreColour(r.genre, custom);
 
 /** Finished this year, oldest first, counting re-reads only when the goal says so. */
 export function yearReads(reads: Read[], year: number, countRereads = true): Read[] {

@@ -20,6 +20,7 @@ import { GoalLeft, GoalRight, useGoalState } from "@/components/pages/Goal";
 import { NextUpPicker } from "@/components/pages/NextUp";
 import { TRACKER_SPREADS, TrackersLeft, TrackersRight } from "@/components/pages/Trackers";
 import { TetrisLeft, TetrisRight, useTetris } from "@/components/pages/Tetris";
+import { SETTINGS_FOLIO, SettingsLeft, SettingsRight } from "@/components/pages/Settings";
 import { OWNER_KEY, SignIn } from "@/components/pages/SignIn";
 import { NavContext, parseView, viewToSearch, type Nav, type View } from "./nav";
 
@@ -67,14 +68,19 @@ function Opening({ message = "Opening your journal…" }: { message?: string }) 
 function useTheme() {
   const { profile, updateProfile } = useJournal();
   const theme = profile?.theme ?? "paper";
+  const paper = profile?.paper ?? "dots";
+  const cloth = profile?.cover_colour ?? "#2F4A3A";
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.paper = paper;
+    root.style.setProperty("--cover-cloth", cloth);
+  }, [theme, paper, cloth]);
   const toggle = () => void updateProfile({ theme: theme === "paper" ? "lamplight" : "paper" });
   return { theme, toggle };
 }
 
-function DeskControls({ theme, onToggle, demo }: { theme: string; onToggle: () => void; demo: boolean }) {
+function DeskControls({ theme, onToggle, demo, onSettings }: { theme: string; onToggle: () => void; demo: boolean; onSettings: () => void }) {
   const { mobile } = useViewport();
   const signOut = () => void supabase().auth.signOut();
   const btn = { background: "transparent", border: "none", color: "var(--desk-text)", cursor: "pointer", fontSize: 20, minHeight: 40, padding: "0 6px" } as const;
@@ -83,6 +89,8 @@ function DeskControls({ theme, onToggle, demo }: { theme: string; onToggle: () =
       <button type="button" onClick={onToggle} style={btn} aria-pressed={theme === "lamplight"}>
         {theme === "lamplight" ? "☀ daylight" : "☾ lamplight"}
       </button>
+      <span aria-hidden="true" style={{ color: "var(--desk-text)" }}>·</span>
+      <button type="button" onClick={onSettings} style={btn}>settings</button>
       <span aria-hidden="true" style={{ color: "var(--desk-text)" }}>·</span>
       {demo ? <span style={{ color: "var(--desk-text)", fontSize: 18 }}>sample journal</span> : <button type="button" onClick={signOut} style={btn}>sign out</button>}
     </div>
@@ -147,6 +155,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
     else {
       const i = sectionIndex(view.s);
       if (i < SECTIONS.length - 1) go({ s: SECTIONS[i + 1].id });
+      else if (i === SECTIONS.length - 1) go({ s: "settings" });
     }
   };
 
@@ -167,7 +176,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
 
   const section = SECTIONS[sectionIndex(view.s)];
   let left: ReactNode, right: ReactNode;
-  let folio = section.folio + view.p * 2;
+  let folio = (section?.folio ?? SETTINGS_FOLIO) + view.p * 2;
   switch (view.s) {
     case "contents":
       left = <ContentsLeft />; right = <ContentsRight />;
@@ -195,6 +204,9 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
     }
     case "tetris":
       left = <TetrisLeft game={tetris} />; right = <TetrisRight game={tetris} />;
+      break;
+    case "settings":
+      left = <SettingsLeft />; right = <SettingsRight />;
       break;
     default:
       left = <ComingSoon id={view.s} />; right = null;
@@ -233,8 +245,8 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
         onTab={(id) => go({ s: id })}
         onPen={openAdd}
         onPrev={view.s === "contents" && view.p === 0 ? undefined : prev}
-        onNext={view.s === "spreads" ? undefined : next}
-        desk={<DeskControls theme={theme} onToggle={toggle} demo={demo} />}
+        onNext={view.s === "settings" ? undefined : next}
+        desk={<DeskControls theme={theme} onToggle={toggle} demo={demo} onSettings={() => go({ s: "settings" })} />}
         overlay={overlay}
       />
     </NavContext>

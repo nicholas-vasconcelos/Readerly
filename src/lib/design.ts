@@ -40,7 +40,11 @@ export const SECTIONS: Section[] = [
   { id: "spreads", tab: "Spreads", title: "Spreads", colour: MARKERS.rose, fg: INK, folio: 17 },
 ];
 
-export const sectionIndex = (id: SectionId) => SECTIONS.findIndex((s) => s.id === id);
+/** Every page the book opens to: the tabbed sections, then the settings on the inside back cover. */
+export type PageId = SectionId | "settings";
+
+/** Index into SECTIONS; the inside back cover comes after the last tab. */
+export const sectionIndex = (id: PageId) => (id === "settings" ? SECTIONS.length : SECTIONS.findIndex((s) => s.id === id));
 
 /** Default genre colour key, like the marker legend in a paper journal. */
 export const GENRES: { name: string; colour: string }[] = [

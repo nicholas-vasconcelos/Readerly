@@ -59,7 +59,7 @@ export function DemoJournalProvider({ children }: { children: ReactNode }) {
   const initial = useMemo(() => build(year), [year]);
   const [books, setBooks] = useState<Book[]>(initial.books);
   const [entries, setEntries] = useState<Entry[]>(initial.entries);
-  const [profile, setProfile] = useState<Profile>({ id: "demo", display_name: "Demo reader", handle: null, is_public: false, theme: "paper", cover_colour: "#2F4A3A", genre_colours: {} });
+  const [profile, setProfile] = useState<Profile>({ id: "demo", display_name: "Demo reader", handle: null, is_public: false, theme: "paper", cover_colour: "#2F4A3A", genre_colours: {}, paper: "dots" });
   const [goal, setGoal] = useState<Goal | null>({ id: "g", user_id: "demo", year, name: `26 in ${year}`, target_count: 26, count_rereads: false });
   const [goalBooks, setGoalBooks] = useState<GoalBook[]>(() =>
     ["b-now", "b-plan0", "b-plan1", "b-plan2"].map((book_id, position) => ({ goal_id: "g", book_id, position })));
@@ -85,6 +85,14 @@ export function DemoJournalProvider({ children }: { children: ReactNode }) {
       const book: Book = { ...nb, id: `b${Date.now()}`, user_id: "demo" };
       setBooks((b) => [...b, book]);
       return book;
+    },
+    importReads: async (rows) => {
+      const now = Date.now();
+      const nb: Book[] = rows.map((r, i) => ({ ...r.book, id: `bi${now}-${i}`, user_id: "demo" }));
+      const ne: Entry[] = rows.map((r, i) => ({ id: `ei${now}-${i}`, user_id: "demo", book_id: nb[i].id, status: "finished", started_at: null, finished_at: null, rating: null, format: null, source: null, genre: null, colour: null, review: null, quote: null, current_page: null, is_reread: false, shelf_position: null, created_at: new Date().toISOString(), ...r.fields }));
+      setBooks((b) => [...b, ...nb]);
+      setEntries((e) => [...ne, ...e]);
+      return { added: rows.length, already: 0 };
     },
     updateEntry: async (id, fields) => setEntries((e) => e.map((x) => (x.id === id ? { ...x, ...fields } : x))),
     updateBook: async (id, fields) => setBooks((b) => b.map((x) => (x.id === id ? { ...x, ...fields } : x))),

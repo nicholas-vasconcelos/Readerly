@@ -46,7 +46,10 @@ export type Profile = {
   theme: "paper" | "lamplight";
   cover_colour: string;
   genre_colours: Record<string, string>;
+  paper: Paper;
 };
+
+export type Paper = "dots" | "lined" | "plain" | "kraft";
 
 export type Goal = {
   id: string;

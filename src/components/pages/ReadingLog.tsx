@@ -1,8 +1,7 @@
 "use client";
 
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { genreColour } from "@/lib/design";
-import { useJournal } from "@/lib/journal-store";
+import { readColour, useJournal } from "@/lib/journal-store";
 import type { Read } from "@/lib/types";
 import { useNav } from "@/components/journal/nav";
 import { MonoLabel, PageTitle, Washi, formatDay } from "@/components/ink";
@@ -181,7 +180,7 @@ export function LogRight({ state, page }: { state: LogState; page: number }) {
           </thead>
           <tbody>
             {rows.map((r) => {
-              const c = r.colour ?? genreColour(r.genre, profile?.genre_colours);
+              const c = readColour(r, profile?.genre_colours);
               return (
                 <tr key={r.id} {...rowProps(r, openRead)} tabIndex={-1}>
                   <td className="mono" style={{ ...td, fontSize: 13 }}>{r.book.page_count ?? "—"}</td>
