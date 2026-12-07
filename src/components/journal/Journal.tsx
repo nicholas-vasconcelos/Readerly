@@ -21,6 +21,7 @@ import { NextUpPicker } from "@/components/pages/NextUp";
 import { TRACKER_SPREADS, TrackersLeft, TrackersRight } from "@/components/pages/Trackers";
 import { TetrisLeft, TetrisRight, useTetris } from "@/components/pages/Tetris";
 import { SETTINGS_FOLIO, SettingsLeft, SettingsRight } from "@/components/pages/Settings";
+import { SpreadPage, SpreadTray, useSpreadsState } from "@/components/pages/Spreads";
 import { OWNER_KEY, SignIn } from "@/components/pages/SignIn";
 import { NavContext, parseView, viewToSearch, type Nav, type View } from "./nav";
 
@@ -118,6 +119,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
   const { theme, toggle } = useTheme();
   const [adding, setAdding] = useState(false);
   const [toast, setToast] = useState<Read | null>(null);
+  const [sharing, setSharing] = useState(false);
   const log = useLogState();
   const detail = useDetailState(view.s === "log" ? view.id : undefined);
   const shelf = useShelfState();
@@ -140,8 +142,9 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
   const openRead = useCallback((id: string) => go({ s: "log", id }), [go]);
   const openAdd = useCallback(() => setAdding(true), []);
   const nav = useMemo<Nav>(() => ({ view, go, openAdd, openRead }), [view, go, openAdd, openRead]);
+  const spreads = useSpreadsState(view.s === "spreads" ? view.p : 0, (p) => go({ s: "spreads", p }));
 
-  const pages = view.s === "log" && !view.id ? log.pages : view.s === "shelf" ? shelf.pages : view.s === "stats" ? TRACKER_SPREADS : 1;
+  const pages = view.s === "log" && !view.id ? log.pages : view.s === "shelf" ? shelf.pages : view.s === "stats" ? TRACKER_SPREADS : view.s === "spreads" ? Math.max(1, spreads.spreads.length) : 1;
   const prev = () => {
     if (view.p > 0) go({ s: view.s, p: view.p - 1 });
     else if (view.id) go({ s: "log" });
@@ -205,6 +208,9 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
     case "tetris":
       left = <TetrisLeft game={tetris} />; right = <TetrisRight game={tetris} />;
       break;
+    case "spreads":
+      left = <SpreadPage side="left" state={spreads} />; right = <SpreadPage side="right" state={spreads} />;
+      break;
     case "settings":
       left = <SettingsLeft />; right = <SettingsRight />;
       break;
@@ -219,6 +225,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
           onAdded={(read) => { setAdding(false); setToast(read); }} />
       )}
       {goalState.picking && <NextUpPicker onClose={() => goalState.setPicking(false)} />}
+      {view.s === "spreads" && !adding && <SpreadTray state={spreads} onShare={() => setSharing(true)} />}
       {toast && (
         <div role="status" className="card-in" style={{ position: "fixed", left: "50%", bottom: 28, marginLeft: -170, width: 340, zIndex: 40, background: "var(--sticky)", color: "var(--ink)", padding: "14px 18px", boxShadow: "0 8px 18px rgba(0,0,0,.35)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <span className="hand" style={{ fontSize: 22, lineHeight: 1.1 }}>

@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { genreColour } from "@/lib/design";
 import { JournalContext, type JournalState } from "@/lib/journal-store";
-import type { Book, Entry, Goal, GoalBook, Profile, Read } from "@/lib/types";
+import type { Book, Entry, Goal, GoalBook, Profile, Read, Spread } from "@/lib/types";
 
 /**
  * An in-memory journal filled with sample books. Used in development to look at
@@ -64,13 +64,26 @@ export function DemoJournalProvider({ children }: { children: ReactNode }) {
   const [goalBooks, setGoalBooks] = useState<GoalBook[]>(() =>
     ["b-now", "b-plan0", "b-plan1", "b-plan2"].map((book_id, position) => ({ goal_id: "g", book_id, position })));
 
+  const [spreads, setSpreads] = useState<Spread[]>(() => [{
+    id: "s1", user_id: "demo", name: "October wrap-up", year, month: 10, created_at: `${year}-10-31T20:00:00Z`,
+    layout: { items: [
+      { id: "i1", kind: "heading", x: 56, y: 40, r: 0, s: 1, text: "October wrap-up" },
+      { id: "i2", kind: "washi", x: 46, y: 108, r: 0, s: 1, colour: "#D98C8C" },
+      { id: "i3", kind: "tracker", x: 58, y: 170, r: 0, s: 1, tracker: "shelf" },
+      { id: "i4", kind: "sticker", x: 390, y: 180, r: 10, s: 1, sticker: "pumpkin" },
+      { id: "i5", kind: "note", x: 90, y: 430, r: -4, s: 1, text: "best month of the year!" },
+      { id: "i6", kind: "tracker", x: 660, y: 60, r: 0, s: 1, tracker: "months" },
+      { id: "i7", kind: "photo", x: 820, y: 330, r: 4, s: 1, entryId: "e0", text: "book of the month" },
+    ] },
+  }]);
+
   const reads = useMemo<Read[]>(() => {
     const byId = new Map(books.map((b) => [b.id, b]));
     return entries.flatMap((e) => (byId.get(e.book_id) ? [{ ...e, book: byId.get(e.book_id)! }] : []));
   }, [books, entries]);
 
   const value: JournalState = {
-    user: { id: "demo" } as User, profile, books, reads, goal, goalBooks, loading: false, error: null, year,
+    user: { id: "demo" } as User, profile, books, reads, goal, goalBooks, spreads, loading: false, error: null, year,
     reload: async () => {},
     addRead: async (nb, fields) => {
       const book: Book = { ...nb, id: `b${Date.now()}`, user_id: "demo" };
@@ -103,6 +116,12 @@ export function DemoJournalProvider({ children }: { children: ReactNode }) {
       setGoal(g);
       return g;
     },
+    saveSpread: async ({ id, ...fields }) => {
+      const saved: Spread = { id: id ?? `s${Date.now()}`, user_id: "demo", created_at: new Date().toISOString(), ...spreads.find((s) => s.id === id), ...fields };
+      setSpreads((prev) => (id ? prev.map((s) => (s.id === id ? saved : s)) : [...prev, saved]));
+      return saved;
+    },
+    deleteSpread: async (id) => setSpreads((prev) => prev.filter((s) => s.id !== id)),
     setGoalBooks: async (ids) => setGoalBooks(ids.map((book_id, position) => ({ goal_id: "g", book_id, position }))),
   };
   return <JournalContext value={value}>{children}</JournalContext>;

@@ -61,3 +61,30 @@ export type Goal = {
 };
 
 export type GoalBook = { goal_id: string; book_id: string; position: number };
+
+/** One thing placed on a spread. x and y are in spread coordinates: the right page starts at x = 588. */
+export type SpreadItem = {
+  id: string;
+  kind: "heading" | "note" | "sticker" | "washi" | "photo" | "tracker";
+  x: number;
+  y: number;
+  /** Rotation in degrees. */
+  r: number;
+  /** Scale, 1 = natural size. */
+  s: number;
+  text?: string;
+  sticker?: string;
+  colour?: string;
+  entryId?: string;
+  tracker?: "shelf" | "months" | "count" | "stars";
+};
+
+export type Spread = {
+  id: string;
+  user_id: string;
+  name: string;
+  year: number | null;
+  month: number | null;
+  layout: { items: SpreadItem[] };
+  created_at: string;
+};

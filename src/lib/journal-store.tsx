@@ -4,7 +4,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase/client";
 import { genreColour } from "@/lib/design";
-import type { Book, Entry, Goal, GoalBook, Profile, Read } from "@/lib/types";
+import type { Book, Entry, Goal, GoalBook, Profile, Read, Spread } from "@/lib/types";
 
 export type NewBook = Omit<Book, "id" | "user_id">;
 export type EntryFields = Partial<Omit<Entry, "id" | "user_id" | "book_id" | "created_at">>;
@@ -16,6 +16,7 @@ export type JournalState = {
   reads: Read[];
   goal: Goal | null;
   goalBooks: GoalBook[];
+  spreads: Spread[];
   loading: boolean;
   error: string | null;
   year: number;
@@ -31,6 +32,8 @@ export type JournalState = {
   updateProfile: (fields: Partial<Omit<Profile, "id">>) => Promise<void>;
   saveGoal: (fields: { target_count: number; name?: string; count_rereads?: boolean }) => Promise<Goal>;
   setGoalBooks: (bookIds: string[]) => Promise<void>;
+  saveSpread: (spread: Pick<Spread, "name" | "year" | "month" | "layout"> & { id?: string }) => Promise<Spread>;
+  deleteSpread: (id: string) => Promise<void>;
 };
 
 export const JournalContext = createContext<JournalState | null>(null);
@@ -51,6 +54,7 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
   const [entries, setEntries] = useState<Entry[]>([]);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [goalBooks, setGoalBooksState] = useState<GoalBook[]>([]);
+  const [spreads, setSpreads] = useState<Spread[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const year = new Date().getFullYear();
@@ -58,13 +62,15 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
   const reload = useCallback(async () => {
     const db = supabase();
     try {
-      const [p, b, e, g] = await Promise.all([
+      const [p, b, e, g, sp] = await Promise.all([
         db.from("profiles").select("*").eq("id", user.id).maybeSingle(),
         db.from("books").select("*").order("created_at"),
         db.from("reading_entries").select("*").order("finished_at", { ascending: false, nullsFirst: true }).order("created_at", { ascending: false }),
         db.from("goals").select("*").eq("year", year).maybeSingle(),
+        db.from("spreads").select("*").order("created_at"),
       ]);
-      fail(p.error); fail(b.error); fail(e.error); fail(g.error);
+      fail(p.error); fail(b.error); fail(e.error); fail(g.error); fail(sp.error);
+      setSpreads((sp.data ?? []) as Spread[]);
       setProfile(p.data as Profile | null);
       setBooks((b.data ?? []) as Book[]);
       setEntries(((e.data ?? []) as Entry[]).map((x) => ({ ...x, rating: x.rating == null ? null : Number(x.rating) })));
@@ -212,9 +218,25 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
     setGoalBooksState(rows.map(({ goal_id, book_id, position }) => ({ goal_id, book_id, position })));
   }, [goal, user.id]);
 
+  const saveSpread = useCallback<JournalState["saveSpread"]>(async ({ id, ...fields }) => {
+    const db = supabase();
+    const res = id
+      ? await db.from("spreads").update(fields).eq("id", id).select().single()
+      : await db.from("spreads").insert({ ...fields, user_id: user.id }).select().single();
+    fail(res.error);
+    const saved = res.data as Spread;
+    setSpreads((prev) => (id ? prev.map((s) => (s.id === id ? saved : s)) : [...prev, saved]));
+    return saved;
+  }, [user.id]);
+
+  const deleteSpread = useCallback<JournalState["deleteSpread"]>(async (id) => {
+    fail((await supabase().from("spreads").delete().eq("id", id)).error);
+    setSpreads((prev) => prev.filter((s) => s.id !== id));
+  }, []);
+
   const value: JournalState = {
-    user, profile, books, reads, goal, goalBooks, loading, error, year,
-    reload, addRead, addBook, importReads, updateEntry, updateBook, deleteEntry, updateProfile, saveGoal, setGoalBooks,
+    user, profile, books, reads, goal, goalBooks, spreads, loading, error, year,
+    reload, addRead, addBook, importReads, updateEntry, updateBook, deleteEntry, updateProfile, saveGoal, setGoalBooks, saveSpread, deleteSpread,
   };
   return <JournalContext value={value}>{children}</JournalContext>;
 }
