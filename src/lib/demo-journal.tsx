@@ -32,7 +32,7 @@ const SAMPLE: [string, string, string, number, number, Entry["format"], Entry["s
   ["And Then There Were None", "Agatha Christie", "01-06", 272, 4.5, "paper", "owned", "mystery", 1939],
 ];
 
-function build(year: number) {
+export function build(year: number) {
   const user_id = "demo";
   const books: Book[] = [];
   const entries: Entry[] = [];
