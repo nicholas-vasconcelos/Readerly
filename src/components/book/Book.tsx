@@ -158,7 +158,7 @@ function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, sp
     <main className={tablet ? "" : "desk"} style={{ position: "fixed", inset: 0, overflow: "hidden", background: tablet ? "var(--desk)" : undefined }}>
       {desk}
       <div style={{ position: "absolute", left: "50%", top: "50%", width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})`, transformOrigin: "center" }}>
-        <div style={{ position: "absolute", left: 70, top: 50, width: BOOK_W, height: BOOK_H, perspective: 2600 }}>
+        <div data-book style={{ position: "absolute", left: 70, top: 50, width: BOOK_W, height: BOOK_H, perspective: 2600 }}>
           {showTabs && <Tabs active={active} onTab={onTab} />}
           <div style={{ position: "absolute", inset: 0, background: "var(--cover)", borderRadius: 10, boxShadow: "0 26px 40px rgba(0,0,0,.45)" }} />
           <section key={turn?.dir === 1 ? `l-turn-${turn.seq}` : `l-${spreadKey}`} className={`${turn ? "" : "settle"} ${leftClassName ?? "dots page-left"}`}
@@ -181,7 +181,7 @@ function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, sp
             <div aria-hidden="true" style={{ position: "absolute", left: 600, top: 742, width: 470, height: 24, background: "var(--ribbon)", transform: "rotate(3deg)", transformOrigin: "left center", clipPath: "polygon(0 0,100% 0,96% 50%,100% 100%,0 100%)", pointerEvents: "none", zIndex: 11 }} />
           )}
           {showPen && (
-            <button type="button" className="pen" onClick={onPen} aria-label="Add a book (N)" title="I finished a book (N)"
+            <button type="button" className="pen" data-no-share onClick={onPen} aria-label="Add a book (N)" title="I finished a book (N)"
               style={{ position: "absolute", left: 578, top: -46, width: 44, height: 260, padding: 0, background: "transparent", border: "none", cursor: "pointer", zIndex: 12 }}>
               <PenSvg />
             </button>
@@ -221,7 +221,7 @@ function MobileBook({ active, left, right, folios, leftClassName, leftStyle, spr
         if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1);
       }}>
       {desk}
-      <div style={{ position: "absolute", left: "50%", top: 8, width: PAGE_W, height: PAGE_H, transform: `translateX(-50%) scale(${scale})`, transformOrigin: "top center" }}>
+      <div data-book style={{ position: "absolute", left: "50%", top: 8, width: PAGE_W, height: PAGE_H, transform: `translateX(-50%) scale(${scale})`, transformOrigin: "top center" }}>
         {current === "left" ? (
           <section key={`l-${spreadKey}`} className={`settle ${leftClassName ?? "dots"}`}
             style={{ position: "absolute", inset: 0, borderRadius: 6, boxSizing: "border-box", overflow: "hidden", boxShadow: "0 6px 16px rgba(0,0,0,.35)", ...leftStyle }}>
