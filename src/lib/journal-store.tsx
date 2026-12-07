@@ -1,0 +1,169 @@
+"use client";
+
+import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { User } from "@supabase/supabase-js";
+import { supabase } from "@/lib/supabase/client";
+import type { Book, Entry, Goal, GoalBook, Profile, Read } from "@/lib/types";
+
+export type NewBook = Omit<Book, "id" | "user_id">;
+export type EntryFields = Partial<Omit<Entry, "id" | "user_id" | "book_id" | "created_at">>;
+
+export type JournalState = {
+  user: User;
+  profile: Profile | null;
+  books: Book[];
+  reads: Read[];
+  goal: Goal | null;
+  goalBooks: GoalBook[];
+  loading: boolean;
+  error: string | null;
+  year: number;
+  reload: () => Promise<void>;
+  addRead: (book: NewBook, fields: EntryFields) => Promise<Read>;
+  updateEntry: (id: string, fields: EntryFields) => Promise<void>;
+  updateBook: (id: string, fields: Partial<NewBook>) => Promise<void>;
+  deleteEntry: (id: string) => Promise<void>;
+  updateProfile: (fields: Partial<Omit<Profile, "id">>) => Promise<void>;
+  saveGoal: (fields: { target_count: number; name?: string; count_rereads?: boolean }) => Promise<Goal>;
+  setGoalBooks: (bookIds: string[]) => Promise<void>;
+};
+
+export const JournalContext = createContext<JournalState | null>(null);
+
+export function useJournal(): JournalState {
+  const ctx = use(JournalContext);
+  if (!ctx) throw new Error("useJournal must be used inside <JournalProvider>");
+  return ctx;
+}
+
+function fail(error: { message: string } | null) {
+  if (error) throw new Error(error.message);
+}
+
+export function JournalProvider({ user, children }: { user: User; children: ReactNode }) {
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [goal, setGoal] = useState<Goal | null>(null);
+  const [goalBooks, setGoalBooksState] = useState<GoalBook[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const year = new Date().getFullYear();
+
+  const reload = useCallback(async () => {
+    const db = supabase();
+    try {
+      const [p, b, e, g] = await Promise.all([
+        db.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+        db.from("books").select("*").order("created_at"),
+        db.from("reading_entries").select("*").order("finished_at", { ascending: false, nullsFirst: true }).order("created_at", { ascending: false }),
+        db.from("goals").select("*").eq("year", year).maybeSingle(),
+      ]);
+      fail(p.error); fail(b.error); fail(e.error); fail(g.error);
+      setProfile(p.data as Profile | null);
+      setBooks((b.data ?? []) as Book[]);
+      setEntries(((e.data ?? []) as Entry[]).map((x) => ({ ...x, rating: x.rating == null ? null : Number(x.rating) })));
+      setGoal(g.data as Goal | null);
+      if (g.data) {
+        const gb = await db.from("goal_books").select("goal_id,book_id,position").eq("goal_id", g.data.id).order("position");
+        fail(gb.error);
+        setGoalBooksState((gb.data ?? []) as GoalBook[]);
+      } else {
+        setGoalBooksState([]);
+      }
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [user.id, year]);
+
+  useEffect(() => {
+    // Initial load of the reader's journal; state is set once the requests resolve.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void reload();
+  }, [reload]);
+
+  const reads = useMemo<Read[]>(() => {
+    const byId = new Map(books.map((b) => [b.id, b]));
+    return entries.flatMap((e) => {
+      const book = byId.get(e.book_id);
+      return book ? [{ ...e, book }] : [];
+    });
+  }, [books, entries]);
+
+  const addRead = useCallback<JournalState["addRead"]>(async (newBook, fields) => {
+    const db = supabase();
+    let book = newBook.isbn13 ? books.find((b) => b.isbn13 === newBook.isbn13) : undefined;
+    book ??= books.find((b) => b.title.toLowerCase() === newBook.title.toLowerCase() && b.authors.join() === newBook.authors.join());
+    if (!book) {
+      const res = await db.from("books").insert({ ...newBook, user_id: user.id }).select().single();
+      fail(res.error);
+      book = res.data as Book;
+      setBooks((prev) => [...prev, book!]);
+    }
+    const res = await db.from("reading_entries").insert({ ...fields, book_id: book.id, user_id: user.id }).select().single();
+    fail(res.error);
+    const entry = { ...(res.data as Entry), rating: res.data.rating == null ? null : Number(res.data.rating) };
+    setEntries((prev) => [entry, ...prev]);
+    return { ...entry, book };
+  }, [books, user.id]);
+
+  const updateEntry = useCallback<JournalState["updateEntry"]>(async (id, fields) => {
+    const res = await supabase().from("reading_entries").update(fields).eq("id", id).select().single();
+    fail(res.error);
+    const entry = { ...(res.data as Entry), rating: res.data.rating == null ? null : Number(res.data.rating) };
+    setEntries((prev) => prev.map((e) => (e.id === id ? entry : e)));
+  }, []);
+
+  const updateBook = useCallback<JournalState["updateBook"]>(async (id, fields) => {
+    const res = await supabase().from("books").update(fields).eq("id", id).select().single();
+    fail(res.error);
+    setBooks((prev) => prev.map((b) => (b.id === id ? (res.data as Book) : b)));
+  }, []);
+
+  const deleteEntry = useCallback<JournalState["deleteEntry"]>(async (id) => {
+    const res = await supabase().from("reading_entries").delete().eq("id", id);
+    fail(res.error);
+    setEntries((prev) => prev.filter((e) => e.id !== id));
+  }, []);
+
+  const updateProfile = useCallback<JournalState["updateProfile"]>(async (fields) => {
+    const res = await supabase().from("profiles").update(fields).eq("id", user.id).select().single();
+    fail(res.error);
+    setProfile(res.data as Profile);
+  }, [user.id]);
+
+  const saveGoal = useCallback<JournalState["saveGoal"]>(async (fields) => {
+    const res = await supabase()
+      .from("goals")
+      .upsert({ user_id: user.id, year, name: fields.name ?? `${fields.target_count} in ${year}`, ...fields }, { onConflict: "user_id,year" })
+      .select()
+      .single();
+    fail(res.error);
+    setGoal(res.data as Goal);
+    return res.data as Goal;
+  }, [user.id, year]);
+
+  const setGoalBooks = useCallback<JournalState["setGoalBooks"]>(async (bookIds) => {
+    if (!goal) throw new Error("Set a goal first");
+    const db = supabase();
+    const del = await db.from("goal_books").delete().eq("goal_id", goal.id);
+    fail(del.error);
+    const rows = bookIds.map((book_id, position) => ({ goal_id: goal.id, book_id, position, user_id: user.id }));
+    if (rows.length) fail((await db.from("goal_books").insert(rows)).error);
+    setGoalBooksState(rows.map(({ goal_id, book_id, position }) => ({ goal_id, book_id, position })));
+  }, [goal, user.id]);
+
+  const value: JournalState = {
+    user, profile, books, reads, goal, goalBooks, loading, error, year,
+    reload, addRead, updateEntry, updateBook, deleteEntry, updateProfile, saveGoal, setGoalBooks,
+  };
+  return <JournalContext value={value}>{children}</JournalContext>;
+}
+
+/** Helpers used across pages. */
+export const finished = (reads: Read[]) => reads.filter((r) => r.status === "finished");
+export const finishedIn = (reads: Read[], year: number) =>
+  finished(reads).filter((r) => r.finished_at?.startsWith(String(year)));

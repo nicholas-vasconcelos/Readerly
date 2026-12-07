@@ -1,0 +1,183 @@
+"use client";
+
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { SECTIONS, type SectionId } from "@/lib/design";
+import { PenSvg } from "./Pen";
+import { useViewport } from "./useViewport";
+
+export const PAGE_W = 584;
+export const PAGE_H = 776;
+const BOOK_W = 1200;
+const BOOK_H = 800;
+/** Room around the book for tabs, the pen and the ribbon. */
+const STAGE_W = 1340;
+const STAGE_H = 900;
+
+export type BookProps = {
+  /** Index into SECTIONS of the open section, or -1 before Contents (sign-in). */
+  active: number;
+  left: ReactNode;
+  right: ReactNode;
+  folios?: [ReactNode, ReactNode];
+  leftClassName?: string;
+  leftStyle?: CSSProperties;
+  /** Changes whenever a new spread opens, to replay the entry motion. */
+  spreadKey: string;
+  showTabs?: boolean;
+  showPen?: boolean;
+  ribbon?: boolean;
+  onTab?: (id: SectionId) => void;
+  onPen?: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+  /** Things lying on the desk around the book (lamp switch, sign out). */
+  desk?: ReactNode;
+  /** Overlays like the Quick add card. */
+  overlay?: ReactNode;
+};
+
+function Folio({ side, children, onClick }: { side: "left" | "right"; children: ReactNode; onClick?: () => void }) {
+  const style: CSSProperties = { position: "absolute", bottom: 14, [side]: 22, fontSize: 15, color: "var(--pencil)", minWidth: 28, minHeight: 28 };
+  if (!onClick) return <span className="serif" style={{ ...style, bottom: 18, [side]: 26 }}>{children}</span>;
+  return (
+    <button type="button" onClick={onClick} className="serif" aria-label={side === "left" ? "Previous page" : "Next page"}
+      style={{ ...style, background: "transparent", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, flexDirection: side === "left" ? "row" : "row-reverse" }}>
+      <span aria-hidden="true">{side === "left" ? "‹" : "›"}</span>{children}
+    </button>
+  );
+}
+
+function Tabs({ active, onTab, vertical = true }: { active: number; onTab?: (id: SectionId) => void; vertical?: boolean }) {
+  if (!vertical) return null;
+  return (
+    <nav aria-label="Sections">
+      {SECTIONS.map((s, i) => {
+        const left = i < active, on = i === active, w = on ? 52 : 34;
+        const style: CSSProperties = {
+          position: "absolute", top: 40 + i * 100, width: w, height: 88, background: s.colour,
+          borderRadius: left ? "8px 0 0 8px" : "0 8px 8px 0", display: "flex", alignItems: "center",
+          justifyContent: "center", border: "none", cursor: "pointer", padding: 0,
+          [left ? "left" : "right"]: -w,
+        };
+        return (
+          <button key={s.id} type="button" className={`tab ${left ? "left" : "right"}`} style={style}
+            aria-label={`${s.title} section`} aria-current={on ? "page" : undefined} onClick={() => onTab?.(s.id)}>
+            <span className="hand" style={{ writingMode: "vertical-rl", transform: left ? "rotate(180deg)" : "none", fontSize: 20, fontWeight: on ? 700 : 500, color: s.fg }}>
+              {s.tab}
+            </span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+export function Book(props: BookProps) {
+  const { mobile } = useViewport();
+  return mobile ? <MobileBook {...props} /> : <DesktopBook {...props} />;
+}
+
+function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, spreadKey, showTabs = true, showPen = true, ribbon = true, onTab, onPen, onPrev, onNext, desk, overlay }: BookProps) {
+  const { w, h, tablet } = useViewport();
+  const scale = Math.min(w / STAGE_W, h / STAGE_H) * (tablet ? 1.02 : 1);
+  return (
+    <main className={tablet ? "" : "desk"} style={{ position: "fixed", inset: 0, overflow: "hidden", background: tablet ? "var(--desk)" : undefined }}>
+      {desk}
+      <div style={{ position: "absolute", left: "50%", top: "50%", width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})`, transformOrigin: "center" }}>
+        <div style={{ position: "absolute", left: 70, top: 50, width: BOOK_W, height: BOOK_H }}>
+          {showTabs && <Tabs active={active} onTab={onTab} />}
+          <div style={{ position: "absolute", inset: 0, background: "var(--cover)", borderRadius: 10, boxShadow: "0 26px 40px rgba(0,0,0,.45)" }} />
+          <section key={`l-${spreadKey}`} className={`settle ${leftClassName ?? "dots page-left"}`}
+            style={{ position: "absolute", left: 14, top: 12, width: PAGE_W, height: PAGE_H, borderRadius: "6px 0 0 6px", boxSizing: "border-box", overflow: "hidden", ...leftStyle }}>
+            {left}
+            {folios?.[0] != null && <Folio side="left" onClick={onPrev}>{folios[0]}</Folio>}
+          </section>
+          <section key={`r-${spreadKey}`} className="settle dots page-right"
+            style={{ position: "absolute", right: 14, top: 12, width: PAGE_W, height: PAGE_H, borderRadius: "0 6px 6px 0", boxSizing: "border-box", overflow: "hidden" }}>
+            {right}
+            {folios?.[1] != null && <Folio side="right" onClick={onNext}>{folios[1]}</Folio>}
+          </section>
+          <div aria-hidden="true" style={{ position: "absolute", left: 597, top: 12, width: 6, height: PAGE_H, background: "var(--gutter)" }} />
+          {ribbon && (
+            <div aria-hidden="true" style={{ position: "absolute", left: 600, top: 742, width: 470, height: 24, background: "var(--ribbon)", transform: "rotate(3deg)", transformOrigin: "left center", clipPath: "polygon(0 0,100% 0,96% 50%,100% 100%,0 100%)", pointerEvents: "none" }} />
+          )}
+          {showPen && (
+            <button type="button" className="pen" onClick={onPen} aria-label="Add a book (N)" title="I finished a book (N)"
+              style={{ position: "absolute", left: 578, top: -46, width: 44, height: 260, padding: 0, background: "transparent", border: "none", cursor: "pointer" }}>
+              <PenSvg />
+            </button>
+          )}
+        </div>
+      </div>
+      {overlay}
+    </main>
+  );
+}
+
+function MobileBook({ active, left, right, folios, leftClassName, leftStyle, spreadKey, showTabs = true, showPen = true, onTab, onPen, onPrev, onNext, desk, overlay }: BookProps) {
+  const { w, h } = useViewport();
+  const [side, setSide] = useState<{ key: string; side: "left" | "right" }>({ key: spreadKey, side: "left" });
+  const current = side.key === spreadKey ? side.side : "left";
+  const touch = useRef<number | null>(null);
+  const tabsH = showTabs ? 58 : 0;
+  const scale = Math.min((w - 16) / PAGE_W, (h - tabsH - 16) / PAGE_H);
+
+  const turn = (dir: 1 | -1) => {
+    if (dir === 1) {
+      if (current === "left") setSide({ key: spreadKey, side: "right" });
+      else onNext?.();
+    } else {
+      if (current === "right") setSide({ key: spreadKey, side: "left" });
+      else onPrev?.();
+    }
+  };
+
+  return (
+    <main style={{ position: "fixed", inset: 0, overflow: "hidden", background: "var(--desk)" }}
+      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => {
+        if (touch.current == null) return;
+        const dx = e.changedTouches[0].clientX - touch.current;
+        touch.current = null;
+        if (Math.abs(dx) > 50) turn(dx < 0 ? 1 : -1);
+      }}>
+      {desk}
+      <div style={{ position: "absolute", left: "50%", top: 8, width: PAGE_W, height: PAGE_H, transform: `translateX(-50%) scale(${scale})`, transformOrigin: "top center" }}>
+        {current === "left" ? (
+          <section key={`l-${spreadKey}`} className={`settle ${leftClassName ?? "dots"}`}
+            style={{ position: "absolute", inset: 0, borderRadius: 6, boxSizing: "border-box", overflow: "hidden", boxShadow: "0 6px 16px rgba(0,0,0,.35)", ...leftStyle }}>
+            {left}
+            {folios?.[0] != null && <Folio side="left">{folios[0]}</Folio>}
+            <button type="button" onClick={() => turn(1)} aria-label="Turn the page" className="hand"
+              style={{ position: "absolute", right: 16, bottom: 10, fontSize: 26, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", minWidth: 44, minHeight: 44 }}>›</button>
+          </section>
+        ) : (
+          <section key={`r-${spreadKey}`} className="settle dots"
+            style={{ position: "absolute", inset: 0, borderRadius: 6, boxSizing: "border-box", overflow: "hidden", boxShadow: "0 6px 16px rgba(0,0,0,.35)" }}>
+            {right}
+            {folios?.[1] != null && <Folio side="right">{folios[1]}</Folio>}
+            <button type="button" onClick={() => turn(-1)} aria-label="Turn back" className="hand"
+              style={{ position: "absolute", left: 16, bottom: 10, fontSize: 26, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", minWidth: 44, minHeight: 44 }}>‹</button>
+          </section>
+        )}
+      </div>
+      {showTabs && (
+        <nav aria-label="Sections" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: tabsH, display: "flex", alignItems: "flex-end", gap: 3, padding: "0 6px" }}>
+          {SECTIONS.map((s, i) => (
+            <button key={s.id} type="button" onClick={() => onTab?.(s.id)} aria-label={`${s.title} section`} aria-current={i === active ? "page" : undefined}
+              style={{ flex: 1, height: i === active ? 50 : 40, background: s.colour, border: "none", borderRadius: "8px 8px 0 0", cursor: "pointer", padding: 0 }}>
+              <span className="hand" style={{ fontSize: 16, fontWeight: i === active ? 700 : 500, color: s.fg }}>{s.tab}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      {showPen && (
+        <button type="button" onClick={onPen} aria-label="Add a book"
+          style={{ position: "absolute", right: 14, bottom: tabsH + 14, width: 60, height: 60, borderRadius: "50%", background: "#1F3A2E", border: "2px solid #C9A75A", boxShadow: "0 6px 14px rgba(0,0,0,.4)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <span style={{ transform: "rotate(35deg)", display: "block" }}><PenSvg width={14} height={46} /></span>
+        </button>
+      )}
+      {overlay}
+    </main>
+  );
+}
