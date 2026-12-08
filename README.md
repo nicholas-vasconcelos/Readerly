@@ -8,7 +8,7 @@ The whole app looks and behaves like one clothbound journal open on a desk: colo
 
 - [Next.js](https://nextjs.org) (App Router, TypeScript), deployed on Vercel
 - [Supabase](https://supabase.com) for auth (email magic link, Google) and Postgres, with row-level security on every table
-- Open Library, with Google Books as a fallback, for book search (called from the browser, no key needed)
+- Google Books and Open Library, searched together, for covers and book details. Search by title and author; books written in by hand are looked up as you type, and Settings → Import books and covers can find covers for books that have none. Google Books goes through `/api/books` with `GOOGLE_BOOKS_API_KEY` when it is set (recommended: the keyless quota is shared and often used up); Open Library needs no key.
 - Fonts: Caveat (handwriting), EB Garamond (body), IBM Plex Mono (stats)
 
 ## Running locally
