@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { LogoMark } from "@/components/Logo";
 import { ScaleStage } from "@/components/ScaleStage";
+import { AuthForward } from "@/components/AuthForward";
 import styles from "./cover.module.css";
 
 const SPINES = [
@@ -23,6 +24,7 @@ const caption: CSSProperties = { height: 48, display: "flex", alignItems: "cente
 export default function CoverPage() {
   return (
     <main className={`desk ${styles.desk}`}>
+      <AuthForward />
       <ScaleStage width={1440} height={900} mobileWidth={1000}>
         <figure className="hidden md:block" style={{ ...pol, left: 118, top: 96, transform: "rotate(-8deg)" }} aria-hidden="true">
           <div className="dots" style={{ height: 190, display: "flex", flexDirection: "column", justifyContent: "flex-end", padding: "0 12px 22px", boxSizing: "border-box", background: "#F6F0E3" }}>
