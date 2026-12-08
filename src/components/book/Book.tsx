@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { SECTIONS, type SectionId } from "@/lib/design";
 import { PenSvg } from "./Pen";
 import { useViewport } from "./useViewport";
@@ -82,6 +82,15 @@ export function Book(props: BookProps) {
   return mobile ? <MobileBook {...props} /> : <DesktopBook {...props} />;
 }
 
+const motionQuery = "(prefers-reduced-motion: reduce)";
+function useReducedMotion() {
+  return useSyncExternalStore(
+    (cb) => { const m = window.matchMedia(motionQuery); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); },
+    () => window.matchMedia(motionQuery).matches,
+    () => false,
+  );
+}
+
 type Turn = { seq: number; dir: 1 | -1; n: number; fromLeft: ReactNode; fromRight: ReactNode; fromFolios?: [ReactNode, ReactNode] };
 
 const TURN_MS = 450;
@@ -101,7 +110,7 @@ function usePageTurn(spreadKey: string, turnOrder: number, left: ReactNode, righ
   useLayoutEffect(() => {
     const prev = shown.current;
     if (prev.key === spreadKey) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia(motionQuery).matches) return;
     const from = Math.floor(prev.order / 1000), to = Math.floor(turnOrder / 1000);
     const dir: 1 | -1 = turnOrder >= prev.order ? 1 : -1;
     const n = from === to ? 1 : Math.min(5, Math.abs(to - from));
@@ -144,6 +153,10 @@ function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, sp
   const { w, h, tablet } = useViewport();
   const scale = Math.min(w / STAGE_W, h / STAGE_H) * (tablet ? 1.02 : 1);
   const turn = usePageTurn(spreadKey, turnOrder, left, right, folios);
+  // The pages stay mounted across a turn: the leaf covers the change, so there is nothing to fade in
+  // afterwards (re-mounting them replayed the opening fade and flashed the page). With reduced motion
+  // there is no leaf, so each new spread mounts afresh and cross-fades instead.
+  const reduced = useReducedMotion();
 
   // During a forward turn the old left page stays put until the leaf covers it, and the new right
   // page waits underneath; a backward turn is the mirror image.
@@ -161,12 +174,12 @@ function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, sp
         <div data-book style={{ position: "absolute", left: 70, top: 50, width: BOOK_W, height: BOOK_H, perspective: 2600 }}>
           {showTabs && <Tabs active={active} onTab={onTab} />}
           <div style={{ position: "absolute", inset: 0, background: "var(--cover)", borderRadius: 10, boxShadow: "0 26px 40px rgba(0,0,0,.45)" }} />
-          <section key={turn?.dir === 1 ? `l-turn-${turn.seq}` : `l-${spreadKey}`} className={`${turn ? "" : "settle"} ${leftClassName ?? "dots page-left"}`}
+          <section key={reduced ? `l-${spreadKey}` : "l"} className={`settle ${leftClassName ?? "dots page-left"}`}
             style={{ position: "absolute", left: 14, top: 12, width: PAGE_W, height: PAGE_H, borderRadius: "6px 0 0 6px", boxSizing: "border-box", overflow: "hidden", ...leftStyle }}>
             {baseLeft}
             {baseFolios?.[0] != null && <Folio side="left" onClick={turn ? undefined : onPrev}>{baseFolios[0]}</Folio>}
           </section>
-          <section key={turn?.dir === -1 ? `r-turn-${turn.seq}` : `r-${spreadKey}`} className={`${turn ? "" : "settle"} dots page-right`}
+          <section key={reduced ? `r-${spreadKey}` : "r"} className="settle dots page-right"
             style={{ position: "absolute", right: 14, top: 12, width: PAGE_W, height: PAGE_H, borderRadius: "0 6px 6px 0", boxSizing: "border-box", overflow: "hidden" }}>
             {baseRight}
             {baseFolios?.[1] != null && <Folio side="right" onClick={turn ? undefined : onNext}>{baseFolios[1]}</Folio>}
