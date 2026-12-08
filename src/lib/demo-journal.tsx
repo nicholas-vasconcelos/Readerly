@@ -47,6 +47,10 @@ function build(year: number) {
   });
   books.push({ id: "b-now", user_id, isbn13: null, ol_key: null, title: "The Thursday Murder Club", authors: ["Richard Osman"], page_count: 400, pub_year: 2020, cover_url: null, genres: ["mystery"] });
   entries.unshift({ id: "e-now", user_id, book_id: "b-now", status: "reading", started_at: `${year}-11-01`, finished_at: null, rating: null, format: "paper", source: "library", genre: "mystery", colour: genreColour("mystery"), review: null, quote: null, current_page: 212, is_reread: false, shelf_position: null, created_at: `${year}-11-01T20:00:00Z` });
+  // Planned for the goal but not started yet.
+  [["Babel", "R. F. Kuang", 545], ["Station Eleven", "Emily St. John Mandel", 333], ["Middlemarch", "George Eliot", 880]].forEach(([title, author, pages], i) => {
+    books.push({ id: `b-plan${i}`, user_id, isbn13: null, ol_key: null, title: title as string, authors: [author as string], page_count: pages as number, pub_year: null, cover_url: null, genres: [] });
+  });
   return { books, entries };
 }
 
@@ -57,7 +61,8 @@ export function DemoJournalProvider({ children }: { children: ReactNode }) {
   const [entries, setEntries] = useState<Entry[]>(initial.entries);
   const [profile, setProfile] = useState<Profile>({ id: "demo", display_name: "Demo reader", handle: null, is_public: false, theme: "paper", cover_colour: "#2F4A3A", genre_colours: {} });
   const [goal, setGoal] = useState<Goal | null>({ id: "g", user_id: "demo", year, name: `26 in ${year}`, target_count: 26, count_rereads: false });
-  const [goalBooks, setGoalBooks] = useState<GoalBook[]>([]);
+  const [goalBooks, setGoalBooks] = useState<GoalBook[]>(() =>
+    ["b-now", "b-plan0", "b-plan1", "b-plan2"].map((book_id, position) => ({ goal_id: "g", book_id, position })));
 
   const reads = useMemo<Read[]>(() => {
     const byId = new Map(books.map((b) => [b.id, b]));
@@ -73,6 +78,13 @@ export function DemoJournalProvider({ children }: { children: ReactNode }) {
       setBooks((b) => [...b, book]);
       setEntries((e) => [entry, ...e]);
       return { ...entry, book };
+    },
+    addBook: async (nb) => {
+      const found = books.find((b) => b.title.toLowerCase() === nb.title.toLowerCase());
+      if (found) return found;
+      const book: Book = { ...nb, id: `b${Date.now()}`, user_id: "demo" };
+      setBooks((b) => [...b, book]);
+      return book;
     },
     updateEntry: async (id, fields) => setEntries((e) => e.map((x) => (x.id === id ? { ...x, ...fields } : x))),
     updateBook: async (id, fields) => setBooks((b) => b.map((x) => (x.id === id ? { ...x, ...fields } : x))),

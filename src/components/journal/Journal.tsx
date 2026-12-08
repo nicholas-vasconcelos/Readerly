@@ -15,6 +15,11 @@ import { ContentsLeft, ContentsRight } from "@/components/pages/Contents";
 import { LogLeft, LogRight, useLogState } from "@/components/pages/ReadingLog";
 import { DetailLeft, DetailRight, useDetailState } from "@/components/pages/BookDetail";
 import { QuickAdd } from "@/components/pages/QuickAdd";
+import { ShelfLeft, ShelfRight, useShelfState } from "@/components/pages/Bookshelf";
+import { GoalLeft, GoalRight, useGoalState } from "@/components/pages/Goal";
+import { NextUpPicker } from "@/components/pages/NextUp";
+import { TRACKER_SPREADS, TrackersLeft, TrackersRight } from "@/components/pages/Trackers";
+import { TetrisLeft, TetrisRight, useTetris } from "@/components/pages/Tetris";
 import { OWNER_KEY, SignIn } from "@/components/pages/SignIn";
 import { NavContext, parseView, viewToSearch, type Nav, type View } from "./nav";
 
@@ -107,6 +112,9 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
   const [toast, setToast] = useState<Read | null>(null);
   const log = useLogState();
   const detail = useDetailState(view.s === "log" ? view.id : undefined);
+  const shelf = useShelfState();
+  const goalState = useGoalState();
+  const tetris = useTetris();
 
   // The name written on the bookplate before the reader had an account.
   useEffect(() => {
@@ -125,7 +133,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
   const openAdd = useCallback(() => setAdding(true), []);
   const nav = useMemo<Nav>(() => ({ view, go, openAdd, openRead }), [view, go, openAdd, openRead]);
 
-  const pages = view.s === "log" && !view.id ? log.pages : 1;
+  const pages = view.s === "log" && !view.id ? log.pages : view.s === "shelf" ? shelf.pages : view.s === "stats" ? TRACKER_SPREADS : 1;
   const prev = () => {
     if (view.p > 0) go({ s: view.s, p: view.p - 1 });
     else if (view.id) go({ s: "log" });
@@ -145,7 +153,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (adding || t.closest("input, textarea, select, [contenteditable]")) return;
+      if (adding || goalState.picking || t.closest("input, textarea, select, [contenteditable]")) return;
       if (e.key === "n" || e.key === "N") { e.preventDefault(); setAdding(true); }
       else if (e.key === "ArrowRight") next();
       else if (e.key === "ArrowLeft") prev();
@@ -172,6 +180,22 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
         left = <LogLeft state={log} page={view.p} />; right = <LogRight state={log} page={view.p} />;
       }
       break;
+    case "shelf": {
+      const p = Math.min(view.p, shelf.pages - 1);
+      left = <ShelfLeft state={shelf} page={p} />; right = <ShelfRight state={shelf} page={p} />;
+      break;
+    }
+    case "goal":
+      left = <GoalLeft state={goalState} />; right = <GoalRight state={goalState} />;
+      break;
+    case "stats": {
+      const p = Math.min(view.p, TRACKER_SPREADS - 1);
+      left = <TrackersLeft page={p} />; right = <TrackersRight page={p} />;
+      break;
+    }
+    case "tetris":
+      left = <TetrisLeft game={tetris} />; right = <TetrisRight game={tetris} />;
+      break;
     default:
       left = <ComingSoon id={view.s} />; right = null;
   }
@@ -182,6 +206,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
         <QuickAdd onClose={() => setAdding(false)}
           onAdded={(read) => { setAdding(false); setToast(read); }} />
       )}
+      {goalState.picking && <NextUpPicker onClose={() => goalState.setPicking(false)} />}
       {toast && (
         <div role="status" className="card-in" style={{ position: "fixed", left: "50%", bottom: 28, marginLeft: -170, width: 340, zIndex: 40, background: "var(--sticky)", color: "var(--ink)", padding: "14px 18px", boxShadow: "0 8px 18px rgba(0,0,0,.35)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <span className="hand" style={{ fontSize: 22, lineHeight: 1.1 }}>
