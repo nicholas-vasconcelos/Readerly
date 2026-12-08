@@ -1,5 +1,5 @@
 /* Small hand-drawn pieces shared by the pages. */
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import { textOn } from "@/lib/design";
 
 const STAR = "M16 3 L20 12 L30 13 L22.5 19.5 L25 29 L16 24 L7 29 L9.5 19.5 L2 13 L12 12 Z";
@@ -89,11 +89,13 @@ export function Tally({ count, max = 30 }: { count: number; max?: number }) {
 
 /** The book's cover photo, or a hand-made stand-in when there is none. */
 export function Cover({ url, title, author, colour, width, height, style }: { url: string | null; title: string; author?: string; colour: string; width: number; height: number; style?: CSSProperties }) {
-  if (url) {
+  // A cover that fails to load (no scan in the catalogue) falls back to the drawn stand-in.
+  const [broken, setBroken] = useState<string | null>(null);
+  if (url && broken !== url) {
     return (
       // Covers come from Open Library or Google Books; plain img keeps their own URLs (no proxying of cover art).
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={url} alt={`Cover of ${title}${author ? ` by ${author}` : ""}`} width={width} height={height}
+      <img src={url} alt={`Cover of ${title}${author ? ` by ${author}` : ""}`} width={width} height={height} onError={() => setBroken(url)}
         style={{ width, height, objectFit: "cover", display: "block", background: colour, ...style }} />
     );
   }

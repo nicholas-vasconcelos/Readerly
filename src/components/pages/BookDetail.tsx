@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { FORMATS, GENRES, SOURCES, genreColour } from "@/lib/design";
-import { useJournal } from "@/lib/journal-store";
+import { readColour, useJournal } from "@/lib/journal-store";
 import type { Read, Status } from "@/lib/types";
 import { useNav } from "@/components/journal/nav";
 import { Cover, MonoLabel, StarPicker, Stars, Washi, formatDay, todayIso } from "@/components/ink";
@@ -108,7 +108,7 @@ export function DetailLeft({ state }: { state: DetailState }) {
     );
   }
   const b = read.book;
-  const colour = read.colour ?? genreColour(read.genre, profile?.genre_colours);
+  const colour = readColour(read, profile?.genre_colours);
   const year = read.finished_at?.slice(0, 4);
   const nth = year
     ? reads.filter((r) => r.status === "finished" && r.finished_at?.startsWith(year) && (r.finished_at < read.finished_at! || (r.finished_at === read.finished_at && r.created_at <= read.created_at))).length

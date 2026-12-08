@@ -5,8 +5,9 @@
   --desk: #5a3a25;
   --desk-line: rgba(0, 0, 0, 0.07);
   --desk-sheen: rgba(255, 255, 255, 0.035);
-  --cover: #2f4a3a;
-  --cover-dark: #263d30;
+  --cover-cloth: #2f4a3a;
+  --cover: var(--cover-cloth);
+  --cover-dark: color-mix(in srgb, var(--cover-cloth) 82%, #000);
   --gold: #c9a75a;
   --paper: #f6f0e3;
   --paper-edge-1: #e6dcc8;
@@ -31,8 +32,8 @@
   --desk: #1c1511;
   --desk-line: rgba(0, 0, 0, 0.25);
   --desk-sheen: rgba(255, 200, 120, 0.025);
-  --cover: #1f3328;
-  --cover-dark: #182a20;
+  --cover: color-mix(in srgb, var(--cover-cloth) 68%, #000);
+  --cover-dark: color-mix(in srgb, var(--cover-cloth) 56%, #000);
   --paper: #2a2620;
   --paper-edge-1: #24201b;
   --paper-edge-2: #1f1b16;
@@ -81,6 +82,16 @@ body {
   background-image: radial-gradient(var(--dots) 1.2px, transparent 1.4px);
   background-size: 19px 19px;
 }
+
+/* The paper chosen on the inside back cover. */
+[data-paper="lined"] .dots {
+  background-image: repeating-linear-gradient(to bottom, transparent 0 31px, var(--rule) 31px 32px);
+  background-size: auto;
+}
+[data-paper="plain"] .dots { background-image: none; }
+[data-paper="kraft"] { --paper: #d8bf94; --paper-edge-1: #c9ae80; --paper-edge-2: #bba070; --dots: #b89d70; --card: #efe3c8; }
+[data-paper="kraft"][data-theme="lamplight"] { --paper: #3a3024; --paper-edge-1: #322920; --paper-edge-2: #2a231b; --dots: #57493a; --card: #433829; }
+[data-paper="kraft"] .dots { background-image: none; }
 
 /* ---------- Type ---------- */
 .hand { font-family: var(--font-hand); }
@@ -189,6 +200,14 @@ body {
 .falling { animation: falling 2.6s ease-in-out infinite; }
 @keyframes falling { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
 
+/* Page turns: a leaf swings over the gutter, darkening as it lifts. */
+@keyframes leaf-forward { from { transform: rotateY(0deg); } to { transform: rotateY(-180deg); } }
+@keyframes leaf-back { from { transform: rotateY(0deg); } to { transform: rotateY(180deg); } }
+@keyframes leaf-shade { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  /* No page turns: the new spread cross-fades in instead. */
+  .settle { animation: crossfade 0.25s ease-out !important; }
 }
+@keyframes crossfade { from { opacity: 0; } to { opacity: 1; } }
