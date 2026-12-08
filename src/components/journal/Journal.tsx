@@ -20,6 +20,9 @@ import { GoalLeft, GoalRight, useGoalState } from "@/components/pages/Goal";
 import { NextUpPicker } from "@/components/pages/NextUp";
 import { TRACKER_SPREADS, TrackersLeft, TrackersRight } from "@/components/pages/Trackers";
 import { TetrisLeft, TetrisRight, useTetris } from "@/components/pages/Tetris";
+import { SETTINGS_FOLIO, SettingsLeft, SettingsRight } from "@/components/pages/Settings";
+import { SpreadPage, SpreadTray, useSpreadsState } from "@/components/pages/Spreads";
+import { ShareDialog } from "@/components/ShareDialog";
 import { OWNER_KEY, SignIn } from "@/components/pages/SignIn";
 import { NavContext, parseView, viewToSearch, type Nav, type View } from "./nav";
 
@@ -73,22 +76,33 @@ function Opening({ message = "Opening your journal…" }: { message?: string }) 
 function useTheme() {
   const { profile, updateProfile } = useJournal();
   const theme = profile?.theme ?? "paper";
+  const paper = profile?.paper ?? "dots";
+  const cloth = profile?.cover_colour ?? "#2F4A3A";
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-  }, [theme]);
+    const root = document.documentElement;
+    root.dataset.theme = theme;
+    root.dataset.paper = paper;
+    root.style.setProperty("--cover-cloth", cloth);
+  }, [theme, paper, cloth]);
   const toggle = () => void updateProfile({ theme: theme === "paper" ? "lamplight" : "paper" });
   return { theme, toggle };
 }
 
-function DeskControls({ theme, onToggle, demo }: { theme: string; onToggle: () => void; demo: boolean }) {
+function DeskControls({ theme, onToggle, demo, onSettings, onShare, trayOpen }: { theme: string; onToggle: () => void; demo: boolean; onSettings: () => void; onShare: () => void; trayOpen: boolean }) {
   const { mobile } = useViewport();
+  // The spread tray sits along the bottom; the phone tray already has a share button.
+  if (trayOpen && mobile) return null;
   const signOut = () => void supabase().auth.signOut();
   const btn = { background: "transparent", border: "none", color: "var(--desk-text)", cursor: "pointer", fontSize: 20, minHeight: 40, padding: "0 6px" } as const;
   return (
-    <div className="hand" style={{ position: "absolute", zIndex: 5, display: "flex", gap: 8, alignItems: "center", ...(mobile ? { left: 8, bottom: 70, fontSize: 18 } : { right: 28, bottom: 14 }) }}>
+    <div className="hand" style={{ position: "absolute", zIndex: 5, display: "flex", gap: 8, alignItems: "center", ...(mobile ? { left: 8, bottom: 70, fontSize: 18 } : trayOpen ? { right: 28, top: 6 } : { right: 28, bottom: 14 }) }}>
       <button type="button" onClick={onToggle} style={btn} aria-pressed={theme === "lamplight"}>
         {theme === "lamplight" ? "☀ daylight" : "☾ lamplight"}
       </button>
+      <span aria-hidden="true" style={{ color: "var(--desk-text)" }}>·</span>
+      <button type="button" onClick={onShare} style={btn}>share</button>
+      <span aria-hidden="true" style={{ color: "var(--desk-text)" }}>·</span>
+      <button type="button" onClick={onSettings} style={btn}>settings</button>
       <span aria-hidden="true" style={{ color: "var(--desk-text)" }}>·</span>
       {demo ? <span style={{ color: "var(--desk-text)", fontSize: 18 }}>sample journal</span> : <button type="button" onClick={signOut} style={btn}>sign out</button>}
     </div>
@@ -116,6 +130,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
   const { theme, toggle } = useTheme();
   const [adding, setAdding] = useState(false);
   const [toast, setToast] = useState<Read | null>(null);
+  const [sharing, setSharing] = useState(false);
   const log = useLogState();
   const detail = useDetailState(view.s === "log" ? view.id : undefined);
   const shelf = useShelfState();
@@ -138,8 +153,11 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
   const openRead = useCallback((id: string) => go({ s: "log", id }), [go]);
   const openAdd = useCallback(() => setAdding(true), []);
   const nav = useMemo<Nav>(() => ({ view, go, openAdd, openRead }), [view, go, openAdd, openRead]);
+  const spreads = useSpreadsState(view.s === "spreads" ? view.p : 0, (p) => go({ s: "spreads", p }));
+  // Put down whatever piece is picked up, so the picture has no selection marks on it.
+  const share = () => { spreads.setSelected(null); spreads.setEditing(null); setSharing(true); };
 
-  const pages = view.s === "log" && !view.id ? log.pages : view.s === "shelf" ? shelf.pages : view.s === "stats" ? TRACKER_SPREADS : 1;
+  const pages = view.s === "log" && !view.id ? log.pages : view.s === "shelf" ? shelf.pages : view.s === "stats" ? TRACKER_SPREADS : view.s === "spreads" ? Math.max(1, spreads.spreads.length) : 1;
   const prev = () => {
     if (view.p > 0) go({ s: view.s, p: view.p - 1 });
     else if (view.id) go({ s: "log" });
@@ -153,13 +171,14 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
     else {
       const i = sectionIndex(view.s);
       if (i < SECTIONS.length - 1) go({ s: SECTIONS[i + 1].id });
+      else if (i === SECTIONS.length - 1) go({ s: "settings" });
     }
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (adding || goalState.picking || t.closest("input, textarea, select, [contenteditable]")) return;
+      const t = e.target;
+      if (adding || goalState.picking || (t instanceof Element && t.closest("input, textarea, select, [contenteditable]"))) return;
       if (e.key === "n" || e.key === "N") { e.preventDefault(); setAdding(true); }
       else if (e.key === "ArrowRight") next();
       else if (e.key === "ArrowLeft") prev();
@@ -173,7 +192,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
 
   const section = SECTIONS[sectionIndex(view.s)];
   let left: ReactNode, right: ReactNode;
-  let folio = section.folio + view.p * 2;
+  let folio = (section?.folio ?? SETTINGS_FOLIO) + view.p * 2;
   switch (view.s) {
     case "contents":
       left = <ContentsLeft />; right = <ContentsRight />;
@@ -202,6 +221,12 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
     case "tetris":
       left = <TetrisLeft game={tetris} />; right = <TetrisRight game={tetris} />;
       break;
+    case "spreads":
+      left = <SpreadPage side="left" state={spreads} />; right = <SpreadPage side="right" state={spreads} />;
+      break;
+    case "settings":
+      left = <SettingsLeft />; right = <SettingsRight />;
+      break;
     default:
       left = <ComingSoon id={view.s} />; right = null;
   }
@@ -213,6 +238,8 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
           onAdded={(read) => { setAdding(false); setToast(read); }} />
       )}
       {goalState.picking && <NextUpPicker onClose={() => goalState.setPicking(false)} />}
+      {view.s === "spreads" && !adding && <SpreadTray state={spreads} onShare={share} />}
+      {sharing && <ShareDialog name={view.s === "spreads" && spreads.current ? spreads.current.name : (SECTIONS[sectionIndex(view.s)]?.title ?? "Readerly")} onClose={() => setSharing(false)} />}
       {toast && (
         <div role="status" className="card-in" style={{ position: "fixed", left: "50%", bottom: 28, marginLeft: -170, width: 340, zIndex: 40, background: "var(--sticky)", color: "var(--ink)", padding: "14px 18px", boxShadow: "0 8px 18px rgba(0,0,0,.35)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <span className="hand" style={{ fontSize: 22, lineHeight: 1.1 }}>
@@ -232,14 +259,15 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
       <Book
         active={sectionIndex(view.s)}
         spreadKey={`${view.s}-${view.p}-${view.id ?? ""}`}
+        turnOrder={sectionIndex(view.s) * 1000 + view.p * 2 + (view.id ? 1 : 0)}
         left={left}
         right={right}
         folios={[folio, folio + 1]}
         onTab={(id) => go({ s: id })}
         onPen={openAdd}
         onPrev={view.s === "contents" && view.p === 0 ? undefined : prev}
-        onNext={view.s === "spreads" ? undefined : next}
-        desk={<DeskControls theme={theme} onToggle={toggle} demo={demo} />}
+        onNext={view.s === "settings" ? undefined : next}
+        desk={<DeskControls theme={theme} onToggle={toggle} demo={demo} onSettings={() => go({ s: "settings" })} onShare={share} trayOpen={view.s === "spreads" && !adding} />}
         overlay={overlay}
       />
     </NavContext>

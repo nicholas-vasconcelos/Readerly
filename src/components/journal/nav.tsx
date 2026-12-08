@@ -1,14 +1,14 @@
 "use client";
 
 import { createContext, use } from "react";
-import type { SectionId } from "@/lib/design";
+import type { PageId } from "@/lib/design";
 
 /** Where the book is open: a section, a spread inside it, and optionally one read. */
-export type View = { s: SectionId; p: number; id?: string };
+export type View = { s: PageId; p: number; id?: string };
 
 export type Nav = {
   view: View;
-  go: (view: Partial<View> & { s: SectionId }) => void;
+  go: (view: Partial<View> & { s: PageId }) => void;
   openAdd: () => void;
   openRead: (entryId: string) => void;
 };
@@ -21,10 +21,10 @@ export function useNav(): Nav {
   return nav;
 }
 
-const IDS: SectionId[] = ["contents", "log", "shelf", "goal", "stats", "tetris", "spreads"];
+const IDS: PageId[] = ["contents", "log", "shelf", "goal", "stats", "tetris", "spreads", "settings"];
 
 export function parseView(params: URLSearchParams): View {
-  const s = params.get("s") as SectionId | null;
+  const s = params.get("s") as PageId | null;
   const p = Number(params.get("p") ?? 0);
   return {
     s: s && IDS.includes(s) ? s : "contents",

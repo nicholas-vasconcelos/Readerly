@@ -1,7 +1,7 @@
 "use client";
 
-import { MARKERS, SECTIONS, genreColour } from "@/lib/design";
-import { finishedIn, useJournal } from "@/lib/journal-store";
+import { MARKERS, SECTIONS } from "@/lib/design";
+import { finishedIn, readColour, useJournal } from "@/lib/journal-store";
 import { useNav } from "@/components/journal/nav";
 import { MonoLabel, PageTitle, Spine, Tally, Washi, spineWidth } from "@/components/ink";
 
@@ -46,7 +46,7 @@ export function ContentsRight() {
             {recent.map((r) => (
               <button key={r.id} type="button" onClick={() => openRead(r.id)} aria-label={`${r.book.title}, open`}
                 style={{ background: "transparent", border: "none", padding: 0, cursor: "pointer" }}>
-                <Spine title={r.book.title} colour={r.colour ?? genreColour(r.genre, profile?.genre_colours)}
+                <Spine title={r.book.title} colour={readColour(r, profile?.genre_colours)}
                   width={spineWidth(r.book.page_count)} height={170 + ((r.book.title.length * 7) % 44)} />
               </button>
             ))}
