@@ -63,25 +63,43 @@ function Bookplate({ name, setName }: { name: string; setName: (n: string) => vo
   );
 }
 
-/** Why a sign-in link failed, if the address says so. */
+/** Why an emailed link failed, if the address says so. */
 function readLinkError(): string | null {
   if (typeof window === "undefined") return null;
   const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search.slice(1));
   const code = params.get("error_code"), description = params.get("error_description");
   if (!code && !description) return null;
   if (code === "otp_expired" || /expired|invalid/i.test(description ?? "")) {
-    return "That link has expired or was already used. Each link works once, so send yourself a fresh one.";
+    return "That email link has expired or was already used. Ask for a new one.";
   }
-  return description ?? "That link didn't work. Send yourself a fresh one.";
+  return description ?? "That email link didn't work. Ask for a new one.";
 }
 
-export function SignIn() {
+/** Supabase's messages, in the journal's voice. */
+function plain(message: string): string {
+  if (/invalid login credentials/i.test(message)) return "That email and password don't match.";
+  if (/email not confirmed/i.test(message)) return "Confirm your email first: open the link we sent you, then sign in.";
+  if (/already registered|already been registered/i.test(message)) return "There's already a journal for that email. Sign in instead.";
+  if (/password should be at least|weak password/i.test(message)) return "Pick a longer password: at least 8 characters.";
+  if (/rate limit|too many/i.test(message)) return "Too many tries for now. Wait a minute and try again.";
+  return message;
+}
+
+type Mode = "signin" | "signup" | "forgot" | "reset";
+
+/**
+ * Email and password sign-in, with "make an account" and "forgot password".
+ * With mode "reset" (after a password-reset link) it asks for the new password.
+ */
+export function SignIn({ mode: startMode = "signin", onReset }: { mode?: Mode; onReset?: () => void }) {
   const stored = useSyncExternalStore(noop, () => localStorage.getItem(OWNER_KEY) ?? "", () => "");
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const name = nameDraft ?? stored;
+  const [mode, setMode] = useState<Mode>(startMode);
   const [email, setEmail] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
-  // A link that failed comes back with the reason in the address; say it in plain words.
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(readLinkError);
   useEffect(() => {
     if (/error/.test(window.location.hash + window.location.search)) window.history.replaceState(null, "", window.location.pathname);
@@ -92,70 +110,105 @@ export function SignIn() {
     setNameDraft(n);
     localStorage.setItem(OWNER_KEY, n);
   };
+  const go = (m: Mode) => { setMode(m); setError(null); setNotice(null); setPassword(""); };
+  // Switch mode but keep the notice that explains why.
+  const go2 = (m: Mode) => { setMode(m); setPassword(""); };
+  const back = `${typeof window === "undefined" ? "" : window.location.origin}/journal`;
 
-  const redirectTo = () => `${window.location.origin}/journal`;
-
-  const sendLink = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(email)) { setError("That email doesn't look quite right."); return; }
-    setState("sending");
-    setError(null);
-    const { error } = await supabase().auth.signInWithOtp({
-      email,
-      options: { emailRedirectTo: redirectTo(), data: name.trim() ? { full_name: name.trim() } : undefined },
-    });
-    if (error) { setError(error.message); setState("idle"); } else setState("sent");
+    setError(null); setNotice(null);
+    if (mode !== "reset" && !/^\S+@\S+\.\S+$/.test(email)) { setError("That email doesn't look quite right."); return; }
+    if ((mode === "signup" || mode === "reset") && password.length < 8) { setError("Pick a longer password: at least 8 characters."); return; }
+    if (mode === "signin" && !password) { setError("Write your password on the line."); return; }
+    setBusy(true);
+    const auth = supabase().auth;
+    try {
+      if (mode === "signin") {
+        const { error } = await auth.signInWithPassword({ email, password });
+        if (error) throw error;
+      } else if (mode === "signup") {
+        const { data, error } = await auth.signUp({
+          email, password,
+          options: { emailRedirectTo: back, data: name.trim() ? { full_name: name.trim() } : undefined },
+        });
+        if (error) throw error;
+        // Supabase answers a repeat sign-up with a user that has no identities.
+        if (data.user && !data.user.identities?.length) throw new Error("already registered");
+        if (!data.session) { setNotice(`Nearly there. We sent a link to ${email}: open it once to confirm your email, then sign in with your password.`); go2("signin"); }
+      } else if (mode === "forgot") {
+        const { error } = await auth.resetPasswordForEmail(email, { redirectTo: back });
+        if (error) throw error;
+        setNotice(`If there's a journal for ${email}, a link to choose a new password is on its way.`);
+      } else {
+        const { error } = await auth.updateUser({ password });
+        if (error) throw error;
+        onReset?.();
+      }
+    } catch (err) {
+      setError(plain((err as Error).message));
+    } finally {
+      setBusy(false);
+    }
   };
-
   const google = async () => {
     setError(null);
-    const { error } = await supabase().auth.signInWithOAuth({ provider: "google", options: { redirectTo: redirectTo() } });
-    if (error) setError(error.message);
+    const { error } = await supabase().auth.signInWithOAuth({ provider: "google", options: { redirectTo: back } });
+    if (error) setError(plain(error.message));
   };
 
+  const title = { signin: "Sign in", signup: "Begin a journal", forgot: "Forgot it?", reset: "New password" }[mode];
+  const intro = {
+    signin: "Your email and password open your journal. You stay signed in on this device until you sign out.",
+    signup: "Write your email and choose a password (at least 8 characters). Your name goes on the bookplate.",
+    forgot: "Write your email and we'll send a link to choose a new password.",
+    reset: "Choose a new password for your journal (at least 8 characters).",
+  }[mode];
+  const link = { fontSize: 22, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", padding: 0, textAlign: "left" } as const;
+
   const right = (
-    <form onSubmit={sendLink} style={{ padding: "96px 96px 64px 104px", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
-      <h1 className="hand" style={{ margin: 0, fontSize: 76, fontWeight: 700, lineHeight: 1 }}>Sign in</h1>
-      {state === "sent" ? (
-        <div role="status" style={{ marginTop: 24 }}>
-          <p className="serif" style={{ fontSize: 20, lineHeight: 1.5 }}>A link is on its way to <strong>{email}</strong>. Open it on any device to open your journal there. You&rsquo;ll stay signed in on that device until you sign out.</p>
-          <button type="button" onClick={() => setState("idle")} className="hand ink-link" style={{ fontSize: 22, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", padding: 0 }}>use a different email</button>
-        </div>
-      ) : (
-        <>
-          <p className="serif" style={{ margin: "12px 0 0", fontSize: 18, lineHeight: 1.5, color: "var(--pencil)" }}>
-            Write your email on the line and we&rsquo;ll send you a link to open your journal. There&rsquo;s no password: you stay signed in, and whenever you&rsquo;re signed out, a new link brings you back.
-          </p>
-          <div style={{ marginTop: 44, display: "flex", flexDirection: "column", gap: 34 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <label htmlFor="email" className="mono" style={{ fontSize: 13, color: "var(--pencil)" }}>email</label>
-              <input id="email" type="email" autoComplete="email" placeholder="your email" value={email} onChange={(e) => setEmail(e.target.value)} className="line-input serif" style={{ fontSize: 22, padding: "8px 2px" }} />
-            </div>
-            {googleOn && (
-              <>
-                <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                  <div style={{ flex: 1, borderTop: "1.4px dashed var(--pencil-soft)" }} />
-                  <span className="hand" style={{ fontSize: 22, color: "var(--pencil)" }}>or</span>
-                  <div style={{ flex: 1, borderTop: "1.4px dashed var(--pencil-soft)" }} />
-                </div>
-                <button type="button" onClick={() => void google()} className="label-btn" style={{ alignSelf: "flex-start", minHeight: 52, padding: "6px 22px", display: "flex", alignItems: "center", gap: 12, fontSize: 26, transform: "rotate(-1.2deg)" }}>
-                  <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M19 7.5 A8.5 8.5 0 1 0 20.5 13 H12.5" fill="none" stroke="#3A5A8C" strokeWidth="2.4" strokeLinecap="round" /></svg>
-                  Continue with Google
-                </button>
-              </>
-            )}
+    <form onSubmit={submit} noValidate style={{ padding: "84px 96px 56px 104px", height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
+      <h1 className="hand" style={{ margin: 0, fontSize: mode === "signup" ? 56 : 76, fontWeight: 700, lineHeight: 1 }}>{title}</h1>
+      <p className="serif" style={{ margin: "12px 0 0", fontSize: 18, lineHeight: 1.5, color: "var(--pencil)" }}>{intro}</p>
+      <div style={{ marginTop: 30, display: "flex", flexDirection: "column", gap: 24 }}>
+        {mode !== "reset" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <label htmlFor="email" className="mono" style={{ fontSize: 13, color: "var(--pencil)" }}>email</label>
+            <input id="email" type="email" autoComplete="email" placeholder="your email" value={email} onChange={(e) => setEmail(e.target.value)} className="line-input serif" style={{ fontSize: 22, padding: "8px 2px" }} />
           </div>
-        </>
-      )}
-      {error && <p role="alert" className="hand" style={{ color: "var(--stamp)", fontSize: 21, marginTop: 16 }}>{error}</p>}
-      <div style={{ marginTop: "auto", display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
-        <p className="hand" style={{ margin: 0, fontSize: 22, color: "var(--pencil)", maxWidth: 220, lineHeight: 1.15 }}>We&rsquo;ll never post without asking.</p>
-        {state !== "sent" && (
-          <button type="submit" className="wax hand" disabled={state === "sending"} aria-label="Send my sign-in link"
-            style={{ width: 118, height: 118, fontSize: 34, fontWeight: 700, transform: "rotate(-8deg)" }}>
-            {state === "sending" ? "…" : "Open"}
+        )}
+        {mode !== "forgot" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <label htmlFor="password" className="mono" style={{ fontSize: 13, color: "var(--pencil)" }}>{mode === "reset" ? "new password" : "password"}</label>
+            <input id="password" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signin" ? "your password" : "at least 8 characters"}
+              value={password} onChange={(e) => setPassword(e.target.value)} className="line-input serif" style={{ fontSize: 22, padding: "8px 2px" }} />
+          </div>
+        )}
+        <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+          {mode === "signin" && <>
+            <button type="button" className="hand ink-link" style={link} onClick={() => go("forgot")}>forgot your password?</button>
+            <button type="button" className="hand ink-link" style={link} onClick={() => go("signup")}>new here? begin a journal</button>
+          </>}
+          {(mode === "signup" || mode === "forgot") && (
+            <button type="button" className="hand ink-link" style={link} onClick={() => go("signin")}>back to sign in</button>
+          )}
+        </div>
+        {googleOn && mode !== "reset" && (
+          <button type="button" onClick={() => void google()} className="label-btn" style={{ alignSelf: "flex-start", minHeight: 48, padding: "6px 20px", display: "flex", alignItems: "center", gap: 12, fontSize: 24, transform: "rotate(-1.2deg)" }}>
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"><path d="M19 7.5 A8.5 8.5 0 1 0 20.5 13 H12.5" fill="none" stroke="#3A5A8C" strokeWidth="2.4" strokeLinecap="round" /></svg>
+            Continue with Google
           </button>
         )}
+      </div>
+      {notice && <p role="status" className="hand" style={{ fontSize: 21, marginTop: 14, lineHeight: 1.15 }}>{notice}</p>}
+      {error && <p role="alert" className="hand" style={{ color: "var(--stamp)", fontSize: 21, marginTop: 14, lineHeight: 1.15 }}>{error}</p>}
+      <div style={{ marginTop: "auto", display: "flex", alignItems: "flex-end", justifyContent: "space-between" }}>
+        <p className="hand" style={{ margin: 0, fontSize: 22, color: "var(--pencil)", maxWidth: 220, lineHeight: 1.15 }}>We&rsquo;ll never post without asking.</p>
+        <button type="submit" className="wax hand" disabled={busy}
+          aria-label={{ signin: "Sign in", signup: "Create my journal", forgot: "Send the reset link", reset: "Save my new password" }[mode]}
+          style={{ width: 118, height: 118, fontSize: mode === "signin" ? 34 : 28, fontWeight: 700, transform: "rotate(-8deg)" }}>
+          {busy ? "…" : { signin: "Open", signup: "Begin", forgot: "Send", reset: "Save" }[mode]}
+        </button>
       </div>
     </form>
   );

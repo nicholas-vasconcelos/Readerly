@@ -34,16 +34,22 @@ export function Journal() {
 
 function SignedInJournal() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  // A password-reset link signs the reader in and lands here; ask for the new password first.
+  const [resetting, setResetting] = useState(() => typeof window !== "undefined" && /type=recovery/.test(window.location.hash));
 
   useEffect(() => {
     const db = supabase();
     db.auth.getUser().then(({ data }) => setUser(data.user ?? null));
-    const { data: sub } = db.auth.onAuthStateChange((_event, session) => setUser(session?.user ?? null));
+    const { data: sub } = db.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") setResetting(true);
+      setUser(session?.user ?? null);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
   if (user === undefined) return <Opening />;
   if (!user) return <SignIn />;
+  if (resetting) return <SignIn mode="reset" onReset={() => setResetting(false)} />;
   return (
     <JournalProvider user={user}>
       <JournalBook />
