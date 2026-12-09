@@ -1,4 +1,4 @@
-/** The fountain pen resting on the left page. Clicking it opens Quick add. */
+/** The fountain pen lying on the desk beside the book. Clicking it opens Quick add. */
 export function PenSvg({ width = 44, height = 260 }: { width?: number; height?: number }) {
   return (
     <svg aria-hidden="true" width={width} height={height} viewBox="0 0 44 260">

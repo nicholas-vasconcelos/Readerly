@@ -180,7 +180,7 @@ body {
 .tab.right:hover { transform: translateX(4px); }
 .tab.left:hover { transform: translateX(-4px); }
 
-/* The pen rests in the left page's margin. Hovering lifts it, lights it, and writes a note beside it. */
+/* The pen lies on the desk to the left of the book. Hovering lifts it, lights it, and writes a note beside it. */
 .pen-body { display: block; transition: transform 0.2s, filter 0.2s; filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35)); }
 .pen:hover .pen-body, .pen:focus-visible .pen-body {
   transform: translateY(-6px) rotate(-2deg);
