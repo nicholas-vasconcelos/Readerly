@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FORMATS, GENRES, SOURCES, genreColour } from "@/lib/design";
 import { useJournal } from "@/lib/journal-store";
-import { searchBooks, type Found } from "@/lib/lookup";
+import { bestMatch, searchBooks, type Found } from "@/lib/lookup";
 import type { Format, Read, Source } from "@/lib/types";
 import { Cover, StarPicker, Washi, todayIso } from "@/components/ink";
 import { useViewport } from "@/components/book/useViewport";
@@ -13,12 +13,18 @@ type Picked = Omit<Found, "key" | "guessedGenre">;
 export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (read: Read) => void }) {
   const { addRead } = useJournal();
   const { w, h, mobile } = useViewport();
-  const [query, setQuery] = useState("");
+  const [title, setTitle] = useState("");
+  const [author, setAuthor] = useState("");
+  const typed = title.trim().length >= 2 || author.trim().length >= 2;
   const [results, setResults] = useState<Found[]>([]);
   const [searching, setSearching] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [manual, setManual] = useState(false);
+  /** A cover and details found for a book written in by hand, and what the fields held before. */
+  const [filled, setFilled] = useState<{ from: Picked; match: Found; undone?: boolean } | null>(null);
+  const pickedRef = useRef(picked);
+  useEffect(() => { pickedRef.current = picked; });
 
   const [status, setStatus] = useState<"finished" | "reading">("finished");
   const [finishedOn, setFinishedOn] = useState(todayIso());
@@ -40,13 +46,13 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
   }, [onClose]);
 
   useEffect(() => {
-    if (manual || query.trim().length < 2) return;
+    if (manual || !typed) return;
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       setSearching(true);
       setLookupError(null);
       try {
-        setResults(await searchBooks(query, ctrl.signal));
+        setResults(await searchBooks({ title, author }, ctrl.signal));
       } catch (e) {
         if ((e as Error).name !== "AbortError") setLookupError("The library catalogues didn't answer. Try again, or write the book in by hand.");
       } finally {
@@ -54,7 +60,35 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
       }
     }, 350);
     return () => { clearTimeout(t); ctrl.abort(); };
-  }, [query, manual]);
+  }, [title, author, typed, manual]);
+
+  // Writing a book in by hand: look it up from the title and author as they are typed, and fill in what is empty.
+  const manualTitle = manual ? picked?.title ?? "" : "";
+  const manualAuthor = manual ? picked?.authors[0] ?? "" : "";
+  useEffect(() => {
+    if (!manualTitle.trim() || filled) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const match = await bestMatch(manualTitle, manualAuthor, ctrl.signal);
+        const p = pickedRef.current;
+        if (!match || !p || ctrl.signal.aborted) return;
+        setFilled({ from: p, match });
+        setPicked({
+            ...p,
+            authors: p.authors.some((a) => a.trim()) ? p.authors : match.authors,
+            cover_url: p.cover_url ?? match.cover_url,
+            page_count: p.page_count ?? match.page_count,
+            pub_year: p.pub_year ?? match.pub_year,
+            isbn13: p.isbn13 ?? match.isbn13,
+            ol_key: p.ol_key ?? match.ol_key,
+            genres: p.genres.length ? p.genres : match.genres,
+        });
+        setGenre((g) => g ?? match.guessedGenre);
+      } catch { /* the catalogues are a nice-to-have here */ }
+    }, 700);
+    return () => { clearTimeout(t); ctrl.abort(); };
+  }, [manualTitle, manualAuthor, filled]);
 
   const choose = (f: Found) => {
     const { key: _key, guessedGenre, ...book } = f;
@@ -65,7 +99,14 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
 
   const writeIn = () => {
     setManual(true);
-    setPicked({ title: query.trim(), authors: [], isbn13: null, ol_key: null, page_count: null, pub_year: null, cover_url: null, genres: [] });
+    setFilled(null);
+    setPicked({ title: title.trim(), authors: author.trim() ? [author.trim()] : [], isbn13: null, ol_key: null, page_count: null, pub_year: null, cover_url: null, genres: [] });
+  };
+  const undoFill = () => {
+    if (!filled || !picked) return;
+    // Keep what was typed since; drop only what the lookup added.
+    setPicked({ ...picked, cover_url: filled.from.cover_url, page_count: filled.from.page_count, pub_year: filled.from.pub_year, isbn13: filled.from.isbn13, ol_key: filled.from.ol_key, genres: filled.from.genres });
+    setFilled({ ...filled, undone: true });
   };
 
   const submit = async () => {
@@ -115,17 +156,26 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
 
         {!picked ? (
           <>
-            <div style={{ marginTop: 14, display: "flex", alignItems: "center", gap: 10, borderBottom: "1.6px solid var(--ink)" }}>
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--ink)" strokeWidth="1.8" /><path d="M13 13 L18 18" stroke="var(--ink)" strokeWidth="1.8" strokeLinecap="round" /></svg>
-              <input ref={searchRef} aria-label="Search by title, author or ISBN" placeholder="Title, author or ISBN" value={query}
-                onChange={(e) => { setQuery(e.target.value); if (e.target.value.trim().length < 2) setResults([]); }}
-                className="hand" style={{ flex: 1, minWidth: 0, fontSize: 30, fontWeight: 600, background: "transparent", border: "none", outline: "none", padding: "4px 0", color: "var(--ink)" }} />
+            <div style={{ marginTop: 14, display: "flex", gap: mobile ? 6 : 18, flexDirection: mobile ? "column" : "row" }}>
+              <label style={{ flex: 3, minWidth: 0, display: "flex", alignItems: "center", gap: 10, borderBottom: "1.6px solid var(--ink)" }}>
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" style={{ flex: "none" }}><circle cx="8" cy="8" r="6" fill="none" stroke="var(--ink)" strokeWidth="1.8" /><path d="M13 13 L18 18" stroke="var(--ink)" strokeWidth="1.8" strokeLinecap="round" /></svg>
+                <span className="sr-only">Title or ISBN</span>
+                <input ref={searchRef} placeholder="Title or ISBN" value={title} autoComplete="off"
+                  onChange={(e) => { setTitle(e.target.value); if (e.target.value.trim().length < 2 && author.trim().length < 2) setResults([]); }}
+                  className="hand" style={{ flex: 1, minWidth: 0, fontSize: 30, fontWeight: 600, background: "transparent", border: "none", outline: "none", padding: "4px 0", color: "var(--ink)" }} />
+              </label>
+              <label style={{ flex: 2, minWidth: 0, display: "flex", alignItems: "center", borderBottom: "1.6px solid var(--ink)" }}>
+                <span className="sr-only">Author</span>
+                <input placeholder="Author" value={author} autoComplete="off"
+                  onChange={(e) => { setAuthor(e.target.value); if (e.target.value.trim().length < 2 && title.trim().length < 2) setResults([]); }}
+                  className="hand" style={{ flex: 1, minWidth: 0, fontSize: 26, background: "transparent", border: "none", outline: "none", padding: "6px 0 4px", color: "var(--ink)" }} />
+              </label>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", minHeight: 40, marginTop: 6 }}>
               <span aria-live="polite" className="hand" style={{ fontSize: 21, color: lookupError ? "var(--stamp)" : "var(--pencil)" }}>
-                {searching ? "Looking through the catalogues…" : lookupError ?? (query.trim().length >= 2 && !results.length ? "No matches yet." : "")}
+                {searching ? "Looking through the catalogues…" : lookupError ?? (typed && !results.length ? "No matches yet." : typed ? "From Google Books and Open Library" : "")}
               </span>
-              {query.trim().length >= 2 && (
+              {typed && (
                 <button type="button" onClick={writeIn} className="hand ink-link"
                   style={{ fontSize: 21, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", padding: 0, minHeight: 40 }}>
                   Can&rsquo;t find it? Write it in →
@@ -151,7 +201,7 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
               <Washi colour="rgba(217,164,65,.75)" style={{ left: -14, top: 0, width: 84, height: 22, transform: "rotate(-28deg)", zIndex: 1 }} />
               <Washi colour="rgba(217,164,65,.75)" style={{ right: -14, bottom: -12, width: 84, height: 22, transform: "rotate(-28deg)", zIndex: 1 }} />
               <Cover url={picked.cover_url} title={picked.title || "Untitled"} author={picked.authors[0]} colour={colour} width={170} height={256} />
-              <button type="button" onClick={() => { setPicked(null); setManual(false); }} className="hand ink-link"
+              <button type="button" onClick={() => { setPicked(null); setManual(false); setFilled(null); }} className="hand ink-link"
                 style={{ marginTop: 14, fontSize: 19, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", padding: 0, minHeight: 40 }}>
                 ← a different book
               </button>
@@ -164,6 +214,12 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
                     <input aria-label="Author" placeholder="Author" className="line-input hand" value={picked.authors.join(", ")} onChange={(e) => setPicked({ ...picked, authors: e.target.value.split(",") })} style={{ fontSize: 24, flex: 1 }} />
                     <input aria-label="Pages" placeholder="pages" inputMode="numeric" className="line-input mono" value={picked.page_count ?? ""} onChange={(e) => setPicked({ ...picked, page_count: e.target.value ? Number(e.target.value.replace(/\D/g, "")) || null : null })} style={{ fontSize: 15, width: 70 }} />
                   </div>
+                  {filled && !filled.undone && (
+                    <p role="status" className="hand" style={{ margin: 0, fontSize: 19, color: "var(--pencil)", display: "flex", gap: 12, alignItems: "baseline", flexWrap: "wrap" }}>
+                      <span>Found it: cover and details filled in{filled.match.pub_year ? ` (${filled.match.pub_year})` : ""}.</span>
+                      <button type="button" onClick={undoFill} className="hand ink-link" style={{ fontSize: 19, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", padding: 0, minHeight: 32 }}>not this one</button>
+                    </p>
+                  )}
                 </>
               ) : (
                 <div>

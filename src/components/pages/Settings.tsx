@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { GENRES, MARKERS, genreColour } from "@/lib/design";
 import { useJournal } from "@/lib/journal-store";
 import { readExport, type ImportResult } from "@/lib/import";
+import { bestMatch } from "@/lib/lookup";
 import { supabase } from "@/lib/supabase/client";
 import type { Paper } from "@/lib/types";
 import { MonoLabel } from "@/components/ink";
@@ -16,7 +17,7 @@ type CardId = "paper" | "colours" | "import" | "account" | "privacy";
 const CARDS: { id: CardId; label: string; colour: string }[] = [
   { id: "paper", label: "Paper and cover", colour: MARKERS.rust },
   { id: "colours", label: "Colour keys", colour: MARKERS.mustard },
-  { id: "import", label: "Import from Goodreads / StoryGraph", colour: MARKERS.inkBlue },
+  { id: "import", label: "Import books and covers", colour: MARKERS.inkBlue },
   { id: "account", label: "Account", colour: MARKERS.sage },
   { id: "privacy", label: "Privacy and public shelf", colour: MARKERS.plum },
 ];
@@ -174,6 +175,64 @@ function ImportCard() {
       )}
       {message && <p role="status" className="hand" style={{ margin: "14px 0 0", fontSize: 23 }}>{message}</p>}
       {error && <p role="alert" className="hand" style={{ margin: "14px 0 0", fontSize: 21, color: "var(--stamp)" }}>{error}</p>}
+      <CoverFinder />
+    </>
+  );
+}
+
+/** Looks up books that have no cover (typed in by hand, or imported) and fills in the cover and any empty details. */
+function CoverFinder() {
+  const { books, updateBook } = useJournal();
+  const missing = books.filter((b) => !b.cover_url);
+  const [progress, setProgress] = useState<{ done: number; of: number; found: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const running = progress != null && progress.done < progress.of;
+
+  const run = async () => {
+    const todo = missing;
+    setError(null);
+    setProgress({ done: 0, of: todo.length, found: 0 });
+    let found = 0;
+    for (const [i, b] of todo.entries()) {
+      try {
+        const m = await bestMatch(b.title, b.authors[0] ?? "");
+        if (m?.cover_url) {
+          await updateBook(b.id, {
+            cover_url: m.cover_url,
+            page_count: b.page_count ?? m.page_count,
+            pub_year: b.pub_year ?? m.pub_year,
+            isbn13: b.isbn13 ?? m.isbn13,
+            ol_key: b.ol_key ?? m.ol_key,
+            genres: b.genres.length ? b.genres : m.genres,
+          });
+          found++;
+        }
+      } catch (e) {
+        setError(`Stopped early: ${(e as Error).message}. Try again later.`);
+        setProgress({ done: todo.length, of: todo.length, found });
+        return;
+      }
+      setProgress({ done: i + 1, of: todo.length, found });
+      await new Promise((r) => setTimeout(r, 250)); // go gently on the catalogues
+    }
+  };
+
+  return (
+    <>
+      <Label>covers</Label>
+      <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+        <p className="hand" style={{ margin: 0, fontSize: 21, lineHeight: 1.15, flex: 1, minWidth: 180 }}>
+          {running ? `Looking… ${progress.done} of ${progress.of}, ${progress.found} found`
+            : progress ? `Found ${progress.found} of ${progress.of} cover${progress.of === 1 ? "" : "s"}.${missing.length ? ` ${missing.length} still without one.` : ""}`
+            : missing.length ? `${missing.length} book${missing.length === 1 ? " has" : "s have"} no cover yet.` : "Every book has a cover."}
+        </p>
+        {missing.length > 0 && (
+          <button type="button" className="label-btn" disabled={running} onClick={() => void run()} style={{ minHeight: 44, padding: "0 16px", fontSize: 21 }}>
+            {running ? "Looking…" : "Find missing covers"}
+          </button>
+        )}
+      </div>
+      {error && <p role="alert" className="hand" style={{ margin: "10px 0 0", fontSize: 20, color: "var(--stamp)" }}>{error}</p>}
     </>
   );
 }
