@@ -180,8 +180,29 @@ body {
 .tab.right:hover { transform: translateX(4px); }
 .tab.left:hover { transform: translateX(-4px); }
 
-.pen { transition: transform 0.2s; }
-.pen:hover { transform: translateY(-8px) rotate(-2deg); }
+/* The pen rests on the book along the fold. Hovering lifts it, lights it, and writes a note beside it. */
+.pen-body { display: block; transition: transform 0.2s, filter 0.2s; filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35)); }
+.pen:hover .pen-body, .pen:focus-visible .pen-body {
+  transform: translateY(-6px) rotate(-2deg);
+  filter: drop-shadow(0 0 4px rgba(255, 214, 120, 1)) drop-shadow(0 0 12px rgba(255, 200, 90, 0.9)) drop-shadow(4px 10px 6px rgba(0, 0, 0, 0.35));
+}
+.pen-note {
+  position: absolute; left: 36px; top: 238px; white-space: nowrap; pointer-events: none;
+  font-family: var(--font-hand); font-size: 30px; font-weight: 700; line-height: 1; color: var(--ink);
+  padding: 6px 14px 8px; background: var(--card); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+  transform: rotate(-3deg); transform-origin: left center;
+  clip-path: inset(-30% 100% -30% 0); opacity: 0;
+  transition: clip-path 0s 0.2s, opacity 0.2s;
+}
+.pen:hover .pen-note, .pen:focus-visible .pen-note {
+  opacity: 1; clip-path: inset(-30% -10% -30% -10%);
+  transition: clip-path 0.9s steps(14, end), opacity 0.1s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pen:hover .pen-note, .pen:focus-visible .pen-note { transition: opacity 0.2s; }
+  .pen-body { transition: filter 0.2s; }
+  .pen:hover .pen-body, .pen:focus-visible .pen-body { transform: none; }
+}
 
 .ledger-row { cursor: pointer; }
 .ledger-row:hover > td,

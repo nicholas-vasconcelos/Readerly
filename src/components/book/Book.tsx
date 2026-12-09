@@ -190,13 +190,16 @@ function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, sp
               back={k === turn.n - 1 ? (turn.dir === 1 ? left : right) : plain} />
           ))}
           <div aria-hidden="true" style={{ position: "absolute", left: 597, top: 12, width: 6, height: PAGE_H, background: "var(--gutter)", zIndex: turn ? 10 : undefined }} />
-          {ribbon && (
-            <div aria-hidden="true" style={{ position: "absolute", left: 600, top: 742, width: 470, height: 24, background: "var(--ribbon)", transform: "rotate(3deg)", transformOrigin: "left center", clipPath: "polygon(0 0,100% 0,96% 50%,100% 100%,0 100%)", pointerEvents: "none", zIndex: 11 }} />
+          {/* The ribbon marks the first spread only, like a bookmark left at the front. */}
+          {ribbon && active === 0 && !turn && (
+            // Hangs from the headband straight down the fold, just right of the pen, and out past the bottom edge.
+            <div aria-hidden="true" style={{ position: "absolute", left: 616, top: 4, width: 20, height: BOOK_H + 34, background: "linear-gradient(to right, rgba(0,0,0,.18), transparent 30%, transparent 70%, rgba(0,0,0,.12)), var(--ribbon)", clipPath: "polygon(0 0,100% 0,100% 100%,50% calc(100% - 14px),0 100%)", filter: "drop-shadow(1px 2px 1px rgba(0,0,0,.3))", pointerEvents: "none", zIndex: 11 }} />
           )}
           {showPen && (
-            <button type="button" className="pen" data-no-share onClick={onPen} aria-label="Add a book (N)" title="I finished a book (N)"
-              style={{ position: "absolute", left: 578, top: -46, width: 44, height: 260, padding: 0, background: "transparent", border: "none", cursor: "pointer", zIndex: 12 }}>
-              <PenSvg />
+            <button type="button" className="pen" data-no-share onClick={onPen} aria-label="Add a new book (N)"
+              style={{ position: "absolute", left: 578, top: 22, width: 44, height: 260, padding: 0, background: "transparent", border: "none", cursor: "pointer", zIndex: 30 }}>
+              <span className="pen-body"><PenSvg /></span>
+              <span aria-hidden="true" className="pen-note hand">add a new book</span>
             </button>
           )}
         </div>
