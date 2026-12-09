@@ -121,6 +121,7 @@ type GVolume = {
     categories?: string[];
     industryIdentifiers?: { type: string; identifier: string }[];
     imageLinks?: ImageLinks;
+    description?: string;
   };
 };
 
@@ -212,6 +213,14 @@ function merge(lists: Found[][]): Found[] {
   return [...byWork.values()];
 }
 
+/**
+ * Catalogue noise: centuries-old pamphlets whose "title" is a paragraph, and records with no author.
+ * Dropped unless nothing else was found.
+ */
+function isJunk(f: Found): boolean {
+  return f.title.length > 90 || (f.pub_year != null && f.pub_year < 1700) || !f.authors.length;
+}
+
 /** How well a result fits what was typed: higher is better, 0 means not the same book. */
 function score(f: Found, title: string, author: string): number {
   let s = 0;
@@ -244,7 +253,8 @@ export async function searchBooks(query: string | BookQuery, signal?: AbortSigna
   const [google, ol] = await Promise.allSettled([googleBooks(q, signal), openLibrary(q, signal)]);
   if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
   if (google.status === "rejected" && ol.status === "rejected") throw google.reason;
-  const found = merge([google.status === "fulfilled" ? google.value : [], ol.status === "fulfilled" ? ol.value : []]);
+  const found = merge([google.status === "fulfilled" ? google.value : [], ol.status === "fulfilled" ? ol.value : []])
+    .filter((f, _, all) => !isJunk(f) || all.every(isJunk));
   if (isbn || text) return found;
   // Best fits first; keep the catalogue order among equals.
   return found.map((f, i) => ({ f, i, s: score(f, title, author) }))
@@ -257,4 +267,58 @@ export async function bestMatch(title: string, author: string, signal?: AbortSig
   const found = await searchBooks({ title, author }, signal);
   const top = found[0];
   return top && score(top, title, author) >= (author ? 6 : 4) ? top : null;
+}
+
+/* ---------------- Descriptions ---------------- */
+
+/** Catalogue blurbs carry markdown, HTML and source notes: keep the prose, and only its first few sentences. */
+export function shortBlurb(raw: string, max = 320): string {
+  let t = raw
+    .replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "")
+    .split(/\n-{3,}|\(\[source\]|\nSource:|\n\*\*\*/i)[0]
+    .replace(/^\s*\[\d+\]:.*$/gm, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\[([^\]]+)\]\[\d+\]/g, "$1")
+    .replace(/[*_]{1,2}([^*_]+)[*_]{1,2}/g, "$1")
+    .replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  // The last sentence end that isn't an abbreviation like "Mr." or "St.".
+  let end = -1;
+  for (const m of cut.matchAll(/[.!?](?=\s)/g)) {
+    if (!/\b(Mr|Mrs|Ms|Dr|St|Jr|Sr|Mt|vs|[A-Z])\.$/.test(cut.slice(0, m.index + 1))) end = m.index;
+  }
+  t = end > max * 0.4 ? cut.slice(0, end + 1) : `${cut.slice(0, cut.lastIndexOf(" "))}…`;
+  return t;
+}
+
+async function openLibraryBlurb(olKey: string, signal?: AbortSignal): Promise<string | null> {
+  if (!/^\/works\/OL\d+W$/.test(olKey)) return null;
+  const res = await fetch(`https://openlibrary.org${olKey}.json`, { signal });
+  if (!res.ok) return null;
+  const work = (await res.json()) as { description?: string | { value?: string } };
+  const d = typeof work.description === "string" ? work.description : work.description?.value;
+  return d?.trim() ? d : null;
+}
+
+/**
+ * A short description of a book: Open Library's work record first, Google Books as a fallback.
+ * Returns "" when neither catalogue has one, so the caller can remember that.
+ */
+export async function findDescription(book: { title: string; authors: string[]; ol_key: string | null; isbn13: string | null }, signal?: AbortSignal): Promise<string> {
+  let olKey = book.ol_key;
+  if (!olKey) {
+    const match = await bestMatch(book.title, book.authors[0] ?? "", signal).catch(() => null);
+    olKey = match?.ol_key ?? null;
+  }
+  const fromOl = olKey ? await openLibraryBlurb(olKey, signal).catch(() => null) : null;
+  if (fromOl) return shortBlurb(fromOl);
+  try {
+    const query = book.isbn13 ? `isbn:${book.isbn13}` : googleQuery({ title: book.title, author: book.authors[0] });
+    const data = await googleJson(query, signal);
+    const d = data.items?.find((i) => i.volumeInfo.description)?.volumeInfo.description;
+    if (d) return shortBlurb(d);
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+  }
+  return "";
 }

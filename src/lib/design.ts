@@ -16,7 +16,7 @@ export const MARKERS = {
   ochre: "#B5803A",
 } as const;
 
-export type SectionId = "contents" | "log" | "shelf" | "goal" | "stats" | "tetris" | "spreads";
+export type SectionId = "contents" | "log" | "shelf" | "goal" | "stats" | "tetris";
 
 export type Section = {
   id: SectionId;
@@ -37,7 +37,6 @@ export const SECTIONS: Section[] = [
   { id: "goal", tab: "Goal", title: "Yearly goal", colour: MARKERS.sage, fg: INK, folio: 9 },
   { id: "stats", tab: "Stats", title: "Trackers", colour: MARKERS.teal, fg: INK, folio: 11 },
   { id: "tetris", tab: "Tetris", title: "Book Tetris", colour: MARKERS.plum, fg: PAPER, folio: 15 },
-  { id: "spreads", tab: "Spreads", title: "Spreads", colour: MARKERS.rose, fg: INK, folio: 17 },
 ];
 
 /** Every page the book opens to: the tabbed sections, then the settings on the inside back cover. */

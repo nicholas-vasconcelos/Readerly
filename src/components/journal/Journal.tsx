@@ -21,7 +21,6 @@ import { NextUpPicker } from "@/components/pages/NextUp";
 import { TRACKER_SPREADS, TrackersLeft, TrackersRight } from "@/components/pages/Trackers";
 import { TetrisLeft, TetrisRight, useTetris } from "@/components/pages/Tetris";
 import { SETTINGS_FOLIO, SettingsLeft, SettingsRight } from "@/components/pages/Settings";
-import { SpreadPage, SpreadTray, useSpreadsState } from "@/components/pages/Spreads";
 import { ShareDialog } from "@/components/ShareDialog";
 import { OWNER_KEY, SignIn } from "@/components/pages/SignIn";
 import { NavContext, parseView, viewToSearch, type Nav, type View } from "./nav";
@@ -88,14 +87,12 @@ function useTheme() {
   return { theme, toggle };
 }
 
-function DeskControls({ theme, onToggle, demo, onSettings, onShare, trayOpen }: { theme: string; onToggle: () => void; demo: boolean; onSettings: () => void; onShare: () => void; trayOpen: boolean }) {
+function DeskControls({ theme, onToggle, demo, onSettings, onShare }: { theme: string; onToggle: () => void; demo: boolean; onSettings: () => void; onShare: () => void }) {
   const { mobile } = useViewport();
-  // The spread tray sits along the bottom; the phone tray already has a share button.
-  if (trayOpen && mobile) return null;
   const signOut = () => void supabase().auth.signOut();
   const btn = { background: "transparent", border: "none", color: "var(--desk-text)", cursor: "pointer", fontSize: 20, minHeight: 40, padding: "0 6px" } as const;
   return (
-    <div className="hand" style={{ position: "absolute", zIndex: 5, display: "flex", gap: 8, alignItems: "center", ...(mobile ? { left: 8, bottom: 70, fontSize: 18 } : trayOpen ? { right: 28, top: 6 } : { right: 28, bottom: 14 }) }}>
+    <div className="hand" style={{ position: "absolute", zIndex: 5, display: "flex", gap: 8, alignItems: "center", ...(mobile ? { left: 8, bottom: 70, fontSize: 18 } : { right: 28, bottom: 14 }) }}>
       <button type="button" onClick={onToggle} style={btn} aria-pressed={theme === "lamplight"}>
         {theme === "lamplight" ? "☀ daylight" : "☾ lamplight"}
       </button>
@@ -153,11 +150,9 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
   const openRead = useCallback((id: string) => go({ s: "log", id }), [go]);
   const openAdd = useCallback(() => setAdding(true), []);
   const nav = useMemo<Nav>(() => ({ view, go, openAdd, openRead }), [view, go, openAdd, openRead]);
-  const spreads = useSpreadsState(view.s === "spreads" ? view.p : 0, (p) => go({ s: "spreads", p }));
-  // Put down whatever piece is picked up, so the picture has no selection marks on it.
-  const share = () => { spreads.setSelected(null); spreads.setEditing(null); setSharing(true); };
+  const share = () => setSharing(true);
 
-  const pages = view.s === "log" && !view.id ? log.pages : view.s === "shelf" ? shelf.pages : view.s === "stats" ? TRACKER_SPREADS : view.s === "spreads" ? Math.max(1, spreads.spreads.length) : 1;
+  const pages = view.s === "log" && !view.id ? log.pages : view.s === "shelf" ? shelf.pages : view.s === "stats" ? TRACKER_SPREADS : 1;
   const prev = () => {
     if (view.p > 0) go({ s: view.s, p: view.p - 1 });
     else if (view.id) go({ s: "log" });
@@ -221,9 +216,6 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
     case "tetris":
       left = <TetrisLeft game={tetris} />; right = <TetrisRight game={tetris} />;
       break;
-    case "spreads":
-      left = <SpreadPage side="left" state={spreads} />; right = <SpreadPage side="right" state={spreads} />;
-      break;
     case "settings":
       left = <SettingsLeft />; right = <SettingsRight />;
       break;
@@ -238,8 +230,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
           onAdded={(read) => { setAdding(false); setToast(read); }} />
       )}
       {goalState.picking && <NextUpPicker onClose={() => goalState.setPicking(false)} />}
-      {view.s === "spreads" && !adding && <SpreadTray state={spreads} onShare={share} />}
-      {sharing && <ShareDialog name={view.s === "spreads" && spreads.current ? spreads.current.name : (SECTIONS[sectionIndex(view.s)]?.title ?? "Readerly")} onClose={() => setSharing(false)} />}
+      {sharing && <ShareDialog name={SECTIONS[sectionIndex(view.s)]?.title ?? "Readerly"} onClose={() => setSharing(false)} />}
       {toast && (
         <div role="status" className="card-in" style={{ position: "fixed", left: "50%", bottom: 28, marginLeft: -170, width: 340, zIndex: 40, background: "var(--sticky)", color: "var(--ink)", padding: "14px 18px", boxShadow: "0 8px 18px rgba(0,0,0,.35)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <span className="hand" style={{ fontSize: 22, lineHeight: 1.1 }}>
@@ -267,7 +258,7 @@ function JournalBook({ demo = false }: { demo?: boolean }) {
         onPen={openAdd}
         onPrev={view.s === "contents" && view.p === 0 ? undefined : prev}
         onNext={view.s === "settings" ? undefined : next}
-        desk={<DeskControls theme={theme} onToggle={toggle} demo={demo} onSettings={() => go({ s: "settings" })} onShare={share} trayOpen={view.s === "spreads" && !adding} />}
+        desk={<DeskControls theme={theme} onToggle={toggle} demo={demo} onSettings={() => go({ s: "settings" })} onShare={share} />}
         overlay={overlay}
       />
     </NavContext>

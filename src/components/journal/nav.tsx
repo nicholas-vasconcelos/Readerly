@@ -21,7 +21,7 @@ export function useNav(): Nav {
   return nav;
 }
 
-const IDS: PageId[] = ["contents", "log", "shelf", "goal", "stats", "tetris", "spreads", "settings"];
+const IDS: PageId[] = ["contents", "log", "shelf", "goal", "stats", "tetris", "settings"];
 
 export function parseView(params: URLSearchParams): View {
   const s = params.get("s") as PageId | null;

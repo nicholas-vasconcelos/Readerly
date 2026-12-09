@@ -14,7 +14,10 @@ const MODES: ShelfMode[] = ["genre", "rating", "format", "month"];
 const ROWS = 5;
 const SHELF_TOP = 230;
 const PITCH = 107;
-const ROW_H = 96;
+/** The space for books on one shelf: from the board above to the board below. */
+const ROW_H = PITCH - 10;
+/** Tallest spine, leaving headroom for a book lifted on hover. */
+const MAX_SPINE = ROW_H - 12;
 const HALF_W = 470;
 const GAP = 4;
 const HALF_LEFT = { left: 68, right: 22 } as const;
@@ -43,7 +46,7 @@ export type ShelfState = {
 };
 
 const spineW = (pages: number | null) => Math.round(Math.min(64, Math.max(22, 26 + (pages ?? 320) / 14)));
-const spineH = (title: string) => Math.round(Math.max(80, Math.min(ROW_H, 12 + title.length * 5.2)));
+const spineH = (title: string) => Math.round(Math.max(66, Math.min(MAX_SPINE, 10 + title.length * 4.4)));
 
 export function useShelfState(): ShelfState {
   const { reads, year, goal, profile } = useJournal();
@@ -89,7 +92,7 @@ export function useShelfState(): ShelfState {
       for (let i = 0; i < remaining; i++) {
         const w = [52, 60, 48, 70, 56, 50, 62][i % 7];
         if (gx + w > HALF_W) break;
-        ghosts.push({ row: nextRow, x: gx, w, h: 80 + ((i * 5) % 14) });
+        ghosts.push({ row: nextRow, x: gx, w, h: 66 + ((i * 5) % 14) });
         gx += w + 5;
       }
       ghostNote = { row: nextRow, text: `${remaining} more to go for ${goal!.name}…` };
@@ -129,11 +132,32 @@ function ShelfUnit({ side }: { side: "left" | "right" }) {
   );
 }
 
+/** Covers already shown once, so their card can appear straight away next time. */
+const seenCovers = new Set<string>();
+
+/** The card beside a hovered spine. It waits for the cover to load, so it never appears half-drawn. */
+function ShelfTip({ read, colour, author, flip, w }: { read: Read; colour: string; author?: string; flip: boolean; w: number }) {
+  const url = read.book.cover_url;
+  const [ready, setReady] = useState(!url || seenCovers.has(url));
+  const done = () => { if (url) seenCovers.add(url); setReady(true); };
+  return (
+    <div role="tooltip" aria-hidden={!ready} style={{ position: "absolute", [flip ? "right" : "left"]: w + 12, bottom: 30, width: TIP_W, background: "var(--card)", color: "var(--ink)", border: "1.5px solid var(--ink)", padding: 12, boxSizing: "border-box", display: "flex", gap: 12, transform: "rotate(-1.5deg)", pointerEvents: "none", boxShadow: "0 4px 10px rgba(0,0,0,.18)", opacity: ready ? 1 : 0, transition: "opacity .12s" }}>
+      <Cover url={url} title={read.book.title} colour={colour === NONE ? "#2F4A3A" : colour} width={56} height={84} style={{ flex: "none" }} onReady={done} />
+      <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+        <span className="hand" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{read.book.title}</span>
+        {author && <span className="hand" style={{ fontSize: 18, color: "var(--pencil)" }}>{author}</span>}
+        {read.rating ? <Stars value={read.rating} size={15} /> : null}
+        <span className="mono" style={{ fontSize: 12 }}>finished {formatDay(read.finished_at)}</span>
+      </div>
+    </div>
+  );
+}
+
 function ShelfHalf({ half, state }: { half: Half; state: ShelfState }) {
   const { openRead } = useNav();
   const left = HALF_LEFT[half.side];
   return (
-    <ul style={{ position: "absolute", left, top: SHELF_TOP + PITCH * half.row, width: HALF_W, height: ROW_H - 8, margin: 0, padding: 0, listStyle: "none" }}>
+    <ul style={{ position: "absolute", left, top: SHELF_TOP + PITCH * half.row, width: HALF_W, height: ROW_H, margin: 0, padding: 0, listStyle: "none" }}>
       {half.books.map(({ read, x, w, h, colour }) => {
         const on = state.hover === read.id;
         const flip = left + x + w + 12 + TIP_W > 572;
@@ -148,17 +172,7 @@ function ShelfHalf({ half, state }: { half: Half; state: ShelfState }) {
                 {read.book.title}
               </span>
             </button>
-            {on && (
-              <div role="tooltip" style={{ position: "absolute", [flip ? "right" : "left"]: w + 12, bottom: 30, width: TIP_W, background: "var(--card)", color: "var(--ink)", border: "1.5px solid var(--ink)", padding: 12, boxSizing: "border-box", display: "flex", gap: 12, transform: "rotate(-1.5deg)", pointerEvents: "none", boxShadow: "0 4px 10px rgba(0,0,0,.18)" }}>
-                <Cover url={read.book.cover_url} title={read.book.title} colour={colour === NONE ? "#2F4A3A" : colour} width={56} height={84} style={{ flex: "none", padding: "6px 4px" }} />
-                <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-                  <span className="hand" style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>{read.book.title}</span>
-                  {author && <span className="hand" style={{ fontSize: 18, color: "var(--pencil)" }}>{author}</span>}
-                  {read.rating ? <Stars value={read.rating} size={15} /> : null}
-                  <span className="mono" style={{ fontSize: 12 }}>finished {formatDay(read.finished_at)}</span>
-                </div>
-              </div>
-            )}
+            {on && <ShelfTip read={read} colour={colour} author={author} flip={flip} w={w} />}
           </li>
         );
       })}
@@ -209,7 +223,7 @@ export function ShelfLeft({ state, page }: { state: ShelfState; page: number }) 
       })}
       {halves.filter((h) => h.side === "left").map((h) => <ShelfHalf key={h.row} half={h} state={state} />)}
       {page === state.pages - 1 && state.ghosts.map((g, i) => (
-        <div key={i} aria-hidden="true" className="hd" style={{ position: "absolute", left: HALF_LEFT.left + g.x, top: SHELF_TOP + PITCH * g.row + ROW_H - 8 - g.h, width: g.w, height: g.h, border: "1.4px dashed var(--pencil-soft)", boxSizing: "border-box" }} />
+        <div key={i} aria-hidden="true" className="hd" style={{ position: "absolute", left: HALF_LEFT.left + g.x, top: SHELF_TOP + PITCH * g.row + ROW_H - g.h, width: g.w, height: g.h, border: "1.4px dashed var(--pencil-soft)", boxSizing: "border-box" }} />
       ))}
       {!state.total && (
         <div style={{ position: "absolute", left: 84, top: SHELF_TOP + 12, width: 420 }}>

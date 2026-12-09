@@ -13,6 +13,8 @@ export type Book = {
   pub_year: number | null;
   cover_url: string | null;
   genres: string[];
+  /** A short blurb; "" when looked up and none was found, null when not looked up yet. */
+  description?: string | null;
 };
 
 export type Entry = {
