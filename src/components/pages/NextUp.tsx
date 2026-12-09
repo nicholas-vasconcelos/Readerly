@@ -129,7 +129,7 @@ export function NextUpPicker({ onClose }: { onClose: () => void }) {
               <li key={f.key}>
                 <button type="button" onClick={() => add(f)}
                   style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", background: "transparent", border: "none", padding: 2, cursor: "pointer", textAlign: "left", color: "var(--ink)" }}>
-                  <Cover url={f.cover_url} title={f.title} colour={genreColour(f.guessedGenre)} width={34} height={50} style={{ flex: "none", padding: 2, overflow: "hidden" }} />
+                  <Cover url={f.cover_url} title={f.title} colour={genreColour(f.guessedGenre)} width={34} height={50} style={{ flex: "none" }} />
                   <span className="hand" style={{ fontSize: 22, lineHeight: 1.05 }}>
                     {f.title}<br /><span style={{ fontSize: 17, color: "var(--pencil)" }}>{f.authors[0] ?? ""}{f.pub_year ? ` · ${f.pub_year}` : ""}</span>
                   </span>

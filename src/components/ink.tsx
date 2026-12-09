@@ -1,5 +1,5 @@
 /* Small hand-drawn pieces shared by the pages. */
-import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from "react";
 import { textOn } from "@/lib/design";
 
 const STAR = "M16 3 L20 12 L30 13 L22.5 19.5 L25 29 L16 24 L7 29 L9.5 19.5 L2 13 L12 12 Z";
@@ -87,23 +87,27 @@ export function Tally({ count, max = 30 }: { count: number; max?: number }) {
   );
 }
 
-/** The book's cover photo, or a hand-made stand-in when there is none. */
-export function Cover({ url, title, author, colour, width, height, style }: { url: string | null; title: string; author?: string; colour: string; width: number; height: number; style?: CSSProperties }) {
+/** The book's cover photo, or a hand-made stand-in when there is none. onReady fires once the picture is drawn (or given up on). */
+export function Cover({ url, title, author, colour, width, height, style, onReady }: { url: string | null; title: string; author?: string; colour: string; width: number; height: number; style?: CSSProperties; onReady?: () => void }) {
   // A cover that fails to load (no scan in the catalogue) falls back to the drawn stand-in.
   const [broken, setBroken] = useState<string | null>(null);
+  useEffect(() => { if (!url || broken === url) onReady?.(); }, [url, broken, onReady]);
   if (url && broken !== url) {
     return (
       // Covers come from Open Library or Google Books; plain img keeps their own URLs (no proxying of cover art).
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={url} alt={`Cover of ${title}${author ? ` by ${author}` : ""}`} width={width} height={height} onError={() => setBroken(url)}
+      <img src={url} alt={`Cover of ${title}${author ? ` by ${author}` : ""}`} width={width} height={height}
+        ref={(img) => { if (img?.complete && img.naturalWidth) onReady?.(); }}
+        onLoad={onReady} onError={() => setBroken(url)}
         style={{ width, height, objectFit: "cover", display: "block", background: colour, ...style }} />
     );
   }
+  const clamp = (lines: number): CSSProperties => ({ display: "-webkit-box", WebkitLineClamp: lines, WebkitBoxOrient: "vertical", overflow: "hidden" });
   return (
     <div role="img" aria-label={`Cover of ${title}`}
-      style={{ width, height, background: colour, color: textOn(colour), boxSizing: "border-box", padding: "18px 12px", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 8, ...style }}>
-      {author && <span className="mono" style={{ fontSize: 11 }}>{author.toLowerCase()}</span>}
-      <span className="serif" style={{ marginTop: "auto", fontSize: Math.max(16, width / 7), fontStyle: "italic", lineHeight: 1.05 }}>{title}</span>
+      style={{ width, height, background: colour, color: textOn(colour), boxSizing: "border-box", padding: "18px 12px", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center", gap: 8, overflow: "hidden", ...style }}>
+      {author && <span className="mono" style={{ fontSize: 11, ...clamp(2) }}>{author.toLowerCase()}</span>}
+      <span className="serif" style={{ marginTop: "auto", fontSize: Math.max(16, width / 7), fontStyle: "italic", lineHeight: 1.05, ...clamp(Math.max(2, Math.floor(height / 45))) }}>{title}</span>
     </div>
   );
 }

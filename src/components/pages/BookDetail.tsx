@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, type CSSProperties, type ReactNode } from "react";
-import { FORMATS, GENRES, SOURCES, genreColour } from "@/lib/design";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { FORMATS, SOURCES, genreColour } from "@/lib/design";
 import { readColour, useJournal } from "@/lib/journal-store";
+import { findDescription } from "@/lib/lookup";
 import type { Read, Status } from "@/lib/types";
 import { useNav } from "@/components/journal/nav";
+import { GenrePicker } from "@/components/GenrePicker";
 import { Cover, MonoLabel, StarPicker, Stars, Washi, formatDay, todayIso } from "@/components/ink";
 
 type Draft = {
@@ -90,6 +92,35 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Goodreads pages: an English edition by ISBN goes straight to the book; otherwise a search that lists it first. */
+function goodreadsBook(b: Read["book"]): string {
+  if (b.isbn13 && /^978[01]/.test(b.isbn13)) return `https://www.goodreads.com/book/isbn/${b.isbn13}`;
+  return `https://www.goodreads.com/search?q=${encodeURIComponent(`${b.title} ${b.authors[0] ?? ""}`.trim())}`;
+}
+function goodreadsAuthor(name: string): string {
+  return `https://www.goodreads.com/search?q=${encodeURIComponent(name)}&search_type=books&search%5Bfield%5D=author`;
+}
+
+/** Looks up a short description the first time a book's page is opened, and keeps it on the book. */
+function useDescription(read: Read | undefined) {
+  const { updateBook } = useJournal();
+  const book = read?.book;
+  const missing = book != null && book.description == null;
+  useEffect(() => {
+    if (!missing || !book || !read) return;
+    const ctrl = new AbortController();
+    findDescription(book, ctrl.signal)
+      .then((description) => { if (!ctrl.signal.aborted) return updateBook(read.book_id, { description }); })
+      .catch(() => { /* try again next time the page opens */ });
+    return () => ctrl.abort();
+    // Only when the book changes; the book object itself is replaced once the description is saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing, read?.book_id]);
+  return book?.description ?? null;
+}
+
+const linkStyle: CSSProperties = { color: "inherit", textDecoration: "none" };
+
 function daysBetween(a: string | null, b: string | null) {
   if (!a || !b) return null;
   return Math.max(1, Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1);
@@ -99,6 +130,7 @@ export function DetailLeft({ state }: { state: DetailState }) {
   const { reads, profile } = useJournal();
   const { go } = useNav();
   const { read, editing, draft, setDraft } = state;
+  const description = useDescription(read);
   if (!read) {
     return (
       <div style={{ padding: "70px 60px 50px 84px" }}>
@@ -171,9 +203,19 @@ export function DetailLeft({ state }: { state: DetailState }) {
         </div>
       ) : (
         <>
-          <h1 className="hand" style={{ margin: "38px 0 0", fontSize: b.title.length > 24 ? 50 : 68, fontWeight: 700, lineHeight: 0.95 }}>{b.title}</h1>
-          <p className="hand" style={{ margin: "6px 0 0", fontSize: 34, color: "var(--pencil)" }}>{b.authors.join(", ")}</p>
-          {nth && year && <MonoLabel style={{ marginTop: 18 }}>book {nth} of {year}{read.is_reread ? " · a re-read" : ""}</MonoLabel>}
+          <h1 className="hand" style={{ margin: `${description ? 28 : 38}px 0 0`, fontSize: b.title.length > 24 ? 50 : 68, fontWeight: 700, lineHeight: 0.95 }}>
+            <a href={goodreadsBook(b)} target="_blank" rel="noopener noreferrer" className="ink-link" title="Reviews on Goodreads" style={linkStyle}>{b.title}</a>
+          </h1>
+          <p className="hand" style={{ margin: "6px 0 0", fontSize: 34, color: "var(--pencil)" }}>
+            {b.authors.map((a, i) => (
+              <span key={a}>{i > 0 && ", "}<a href={goodreadsAuthor(a)} target="_blank" rel="noopener noreferrer" className="ink-link" title={`${a} on Goodreads`} style={linkStyle}>{a}</a></span>
+            ))}
+          </p>
+
+          {nth && year && <MonoLabel style={{ marginTop: 14 }}>book {nth} of {year}{read.is_reread ? " · a re-read" : ""}</MonoLabel>}
+          {description ? (
+            <p className="serif" style={{ margin: "12px 0 0", maxWidth: 450, fontSize: 15, lineHeight: 1.45, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{description}</p>
+          ) : null}
         </>
       )}
     </div>
@@ -181,13 +223,18 @@ export function DetailLeft({ state }: { state: DetailState }) {
 }
 
 export function DetailRight({ state }: { state: DetailState }) {
-  const { addRead, deleteEntry } = useJournal();
+  const { addRead, deleteEntry, profile, reads } = useJournal();
   const { go, openRead } = useNav();
   const { read, editing, draft, setDraft } = state;
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   if (!read) return null;
+  // A book already open on the nightstand can't be started again.
+  const current = reads.find((r) => r.book_id === read.book_id && r.status === "reading");
 
   const reread = async () => {
+    setConfirming(false);
+    if (current) return;
     setBusy(true);
     try {
       const { book } = read;
@@ -228,15 +275,9 @@ export function DetailRight({ state }: { state: DetailState }) {
             <button key={s} type="button" className="stamp" aria-pressed={draft.source === s} onClick={() => setDraft({ ...draft, source: draft.source === s ? null : s })} style={{ minHeight: 38, padding: "2px 8px", fontSize: 14 }}>{s}</button>
           ))}
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-          <span className="mono" style={{ fontSize: 13, color: "var(--pencil)", width: 60 }}>genre</span>
-          {GENRES.map((g) => (
-            <button key={g.name} type="button" aria-label={g.name} title={g.name} aria-pressed={draft.genre === g.name} onClick={() => setDraft({ ...draft, genre: draft.genre === g.name ? null : g.name })}
-              style={{ width: 36, height: 36, padding: 0, background: "transparent", border: draft.genre === g.name ? "2px solid var(--ink)" : "2px solid transparent", borderRadius: "50%", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <span className="hd" style={{ width: 24, height: 16, background: g.colour }} />
-            </button>
-          ))}
-          <span className="hand" style={{ fontSize: 20 }}>{draft.genre ?? ""}</span>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+          <span className="mono" style={{ fontSize: 13, color: "var(--pencil)", width: 60, flex: "none", paddingTop: 8 }}>genre</span>
+          <GenrePicker value={draft.genre} onChange={(genre) => setDraft({ ...draft, genre })} colours={profile?.genre_colours} />
         </div>
         <label className="mono" htmlFor="ed-review" style={{ fontSize: 12, color: "var(--pencil)" }}>my review</label>
         <textarea id="ed-review" className="hand" value={draft.review} onChange={(e) => setDraft({ ...draft, review: e.target.value })} rows={5}
@@ -276,10 +317,22 @@ export function DetailRight({ state }: { state: DetailState }) {
         </aside>
       )}
       <div style={{ position: "absolute", left: 96, right: 64, bottom: 62, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <button type="button" onClick={() => void reread()} disabled={busy} className="mono"
-          style={{ minHeight: 48, padding: "4px 18px", fontSize: 20, fontWeight: 500, background: "transparent", color: "var(--stamp)", border: "3px double var(--stamp)", borderRadius: 4, transform: "rotate(-5deg)", letterSpacing: ".2em", cursor: "pointer" }}>
-          Re-read
-        </button>
+        {current ? (
+          <p className="hand" style={{ margin: 0, fontSize: 20, color: "var(--pencil)", maxWidth: 230, lineHeight: 1.1 }}>
+            {current.id === read.id ? "You're reading this now." : <>You&rsquo;re already re-reading this. <button type="button" className="hand ink-link" onClick={() => openRead(current.id)} style={{ fontSize: 20, padding: 0, background: "transparent", border: "none", color: "var(--ink)", cursor: "pointer" }}>open it</button></>}
+          </p>
+        ) : confirming ? (
+          <div role="group" aria-label="Start a re-read?" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2px 10px", maxWidth: 250 }}>
+            <span className="hand" style={{ fontSize: 21, width: "100%" }}>Start reading it again?</span>
+            <button type="button" className="stamp" onClick={() => void reread()} disabled={busy} autoFocus style={{ minHeight: 40, padding: "2px 12px", fontSize: 15 }}>yes, re-read</button>
+            <button type="button" className="hand" onClick={() => setConfirming(false)} style={{ fontSize: 20, background: "transparent", border: "none", color: "var(--pencil)", cursor: "pointer", minHeight: 40 }}>no</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setConfirming(true)} disabled={busy} className="mono"
+            style={{ minHeight: 48, padding: "4px 18px", fontSize: 20, fontWeight: 500, background: "transparent", color: "var(--stamp)", border: "3px double var(--stamp)", borderRadius: 4, transform: "rotate(-5deg)", letterSpacing: ".2em", cursor: "pointer" }}>
+            Re-read
+          </button>
+        )}
         <button type="button" onClick={() => void remove()} disabled={busy} className="hand"
           style={{ fontSize: 19, background: "transparent", border: "none", color: "var(--pencil-soft)", cursor: "pointer", minHeight: 44 }}>
           tear out this page

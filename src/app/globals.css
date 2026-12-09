@@ -175,10 +175,16 @@ body {
   box-shadow: 2px 2px 0 var(--paper-edge-1), 4px 4px 0 var(--paper-edge-2), inset 26px 0 26px -18px var(--gutter-shade);
 }
 
-.tab { transition: transform 0.15s, filter 0.15s; }
-.tab:hover { filter: brightness(0.92); }
-.tab.right:hover { transform: translateX(4px); }
-.tab.left:hover { transform: translateX(-4px); }
+.tab { transition: width 0.15s, left 0.15s, right 0.15s, filter 0.15s; }
+.tab:hover, .tab:focus-visible { --grow: 10px; filter: brightness(0.94); }
+
+/* Page-turn arrows in the corners: big enough to find at a glance. */
+.folio-arrow {
+  display: inline-flex; align-items: center; justify-content: center; width: 46px; height: 46px;
+  border: 1.8px solid var(--pencil); border-radius: 50%; color: var(--ink); background: color-mix(in srgb, var(--card) 70%, transparent);
+  transition: background 0.15s, transform 0.15s;
+}
+.folio-turn:hover .folio-arrow, .folio-turn:focus-visible .folio-arrow { background: var(--highlight); transform: scale(1.08); }
 
 /* The pen lies on the desk to the left of the book. Hovering lifts it, lights it, and writes a note beside it. */
 .pen-body { display: block; transition: transform 0.2s, filter 0.2s; filter: drop-shadow(2px 4px 3px rgba(0, 0, 0, 0.35)); }
@@ -232,3 +238,8 @@ body {
   .settle { animation: crossfade 0.25s ease-out !important; }
 }
 @keyframes crossfade { from { opacity: 0; } to { opacity: 1; } }
+
+/* The reading log scrolls as one list across both pages: a slim scrollbar on the right page, none on the left. */
+.log-scroll { scrollbar-width: thin; scrollbar-color: var(--pencil-soft) transparent; }
+.log-scroll-quiet { scrollbar-width: none; }
+.log-scroll-quiet::-webkit-scrollbar { display: none; }

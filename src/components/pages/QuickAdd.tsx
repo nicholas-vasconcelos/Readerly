@@ -1,17 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FORMATS, GENRES, SOURCES, genreColour } from "@/lib/design";
+import { FORMATS, SOURCES, genreColour } from "@/lib/design";
 import { useJournal } from "@/lib/journal-store";
 import { bestMatch, searchBooks, type Found } from "@/lib/lookup";
 import type { Format, Read, Source } from "@/lib/types";
+import { GenrePicker } from "@/components/GenrePicker";
 import { Cover, StarPicker, Washi, todayIso } from "@/components/ink";
 import { useViewport } from "@/components/book/useViewport";
 
 type Picked = Omit<Found, "key" | "guessedGenre">;
 
 export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (read: Read) => void }) {
-  const { addRead } = useJournal();
+  const { addRead, profile } = useJournal();
   const { w, h, mobile } = useViewport();
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
@@ -188,8 +189,8 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
                   <button type="button" onClick={() => choose(f)}
                     style={{ background: "transparent", border: "none", padding: 0, cursor: "pointer", textAlign: "left", color: "var(--ink)", width: "100%" }}>
                     <Cover url={f.cover_url} title={f.title} author={f.authors[0]} colour={genreColour(f.guessedGenre)} width={92} height={138} style={{ boxShadow: "0 2px 4px rgba(0,0,0,.25)" }} />
-                    <span className="hand" style={{ display: "block", fontSize: 19, fontWeight: 600, lineHeight: 1.05, marginTop: 6 }}>{f.title}</span>
-                    <span className="hand" style={{ display: "block", fontSize: 17, color: "var(--pencil)" }}>{f.authors[0] ?? ""}{f.pub_year ? ` · ${f.pub_year}` : ""}</span>
+                    <span className="hand" title={f.title} style={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", fontSize: 19, fontWeight: 600, lineHeight: 1.05, marginTop: 6 }}>{f.title}</span>
+                    <span className="hand" style={{ display: "block", fontSize: 17, color: "var(--pencil)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.authors[0] ?? ""}{f.pub_year ? ` · ${f.pub_year}` : ""}</span>
                   </button>
                 </li>
               ))}
@@ -270,18 +271,8 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
               </div>
 
               <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-                <span className="mono" style={{ width: 84, fontSize: 13, color: "var(--pencil)", flex: "none", paddingTop: 10 }}>genre colour</span>
-                <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                  <div style={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
-                    {GENRES.map((g) => (
-                      <button key={g.name} type="button" aria-label={g.name} title={g.name} aria-pressed={genre === g.name} onClick={() => setGenre(genre === g.name ? null : g.name)}
-                        style={{ width: 32, height: 34, padding: 0, background: "transparent", border: genre === g.name ? "2px solid var(--ink)" : "2px solid transparent", borderRadius: "50%", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        <span className="hd" style={{ width: 24, height: 16, background: g.colour }} />
-                      </button>
-                    ))}
-                  </div>
-                  <span className="hand" style={{ fontSize: 21, lineHeight: 1, minHeight: 21 }}>{genre ?? ""}</span>
-                </div>
+                <span className="mono" style={{ width: 84, fontSize: 13, color: "var(--pencil)", flex: "none", paddingTop: 8 }}>genre</span>
+                <GenrePicker value={genre} onChange={setGenre} colours={profile?.genre_colours} />
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>

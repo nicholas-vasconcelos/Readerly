@@ -42,13 +42,19 @@ export type BookProps = {
   overlay?: ReactNode;
 };
 
+/** The page number in the corner; when there is a page to turn to, it sits beside a big round arrow. */
 function Folio({ side, children, onClick }: { side: "left" | "right"; children: ReactNode; onClick?: () => void }) {
-  const style: CSSProperties = { position: "absolute", bottom: 14, [side]: 22, fontSize: 15, color: "var(--pencil)", minWidth: 28, minHeight: 28 };
+  const style: CSSProperties = { position: "absolute", bottom: 12, [side]: 18, fontSize: 15, color: "var(--pencil)" };
   if (!onClick) return <span className="serif" style={{ ...style, bottom: 18, [side]: 26 }}>{children}</span>;
   return (
-    <button type="button" onClick={onClick} className="serif" aria-label={side === "left" ? "Previous page" : "Next page"}
-      style={{ ...style, background: "transparent", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, flexDirection: side === "left" ? "row" : "row-reverse" }}>
-      <span aria-hidden="true">{side === "left" ? "‹" : "›"}</span>{children}
+    <button type="button" onClick={onClick} className="serif folio-turn" aria-label={side === "left" ? "Previous page" : "Next page"}
+      style={{ ...style, background: "transparent", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", gap: 10, flexDirection: side === "left" ? "row" : "row-reverse" }}>
+      <span aria-hidden="true" className="folio-arrow">
+        <svg width="26" height="26" viewBox="0 0 26 26">
+          <path d={side === "left" ? "M21 13 H6 M12 6 L5 13 L12 20" : "M5 13 H20 M14 6 L21 13 L14 20"} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+      {children}
     </button>
   );
 }
@@ -59,11 +65,12 @@ function Tabs({ active, onTab, vertical = true }: { active: number; onTab?: (id:
     <nav aria-label="Sections">
       {SECTIONS.map((s, i) => {
         const left = i < active, on = i === active, w = on ? 52 : 34;
+        // Hovering grows the tab outward (--grow) while its inner edge stays tucked against the pages.
         const style: CSSProperties = {
-          position: "absolute", top: 40 + i * 100, width: w, height: 88, background: s.colour,
+          position: "absolute", top: 40 + i * 100, width: `calc(${w}px + var(--grow, 0px))`, height: 88, background: s.colour,
           borderRadius: left ? "8px 0 0 8px" : "0 8px 8px 0", display: "flex", alignItems: "center",
           justifyContent: "center", border: "none", cursor: "pointer", padding: 0,
-          [left ? "left" : "right"]: -w,
+          [left ? "left" : "right"]: `calc(${-w}px - var(--grow, 0px))`,
         };
         return (
           <button key={s.id} type="button" className={`tab ${left ? "left" : "right"}`} style={style}

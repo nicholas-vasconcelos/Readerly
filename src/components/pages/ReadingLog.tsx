@@ -1,15 +1,17 @@
 "use client";
 
-import { useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type UIEvent } from "react";
 import { readColour, useJournal } from "@/lib/journal-store";
 import type { Read } from "@/lib/types";
 import { useNav } from "@/components/journal/nav";
 import { MonoLabel, PageTitle, Washi, formatDay } from "@/components/ink";
 
-export const LOG_ROWS = 12;
 const ROW_H = 38;
 const HEAD_H = 48;
 const TABLE_TOP = 210;
+/** The ledger body scrolls; both pages scroll together so a row stays on one line across the spread. */
+const BODY_TOP = TABLE_TOP + HEAD_H;
+const BODY_H = 776 - BODY_TOP - 64;
 
 export type LogFilter = "all" | "year" | "rereads";
 
@@ -20,6 +22,9 @@ export type LogState = {
   setQuery: (q: string) => void;
   rows: (Read & { n: number | null })[];
   pages: number;
+  /** Ref callbacks for the two scrolling halves, and the handler that keeps them level. */
+  bodyRef: (side: 0 | 1) => (el: HTMLDivElement | null) => void;
+  onScroll: (side: 0 | 1) => (e: UIEvent<HTMLDivElement>) => void;
 };
 
 /** Filter and number the log once, then share it between the two pages of the spread. */
@@ -45,15 +50,18 @@ export function useLogState(): LogState {
       .filter((r) => !q || r.book.title.toLowerCase().includes(q) || r.book.authors.join(" ").toLowerCase().includes(q))
       .map((r) => ({ ...r, n: numbers.get(r.id) ?? null }));
   }, [reads, filter, query, year]);
-  return { filter, setFilter, query, setQuery, rows, pages: Math.max(1, Math.ceil(rows.length / LOG_ROWS)) };
+  const bodies = useRef<[HTMLDivElement | null, HTMLDivElement | null]>([null, null]);
+  const bodyRef = useCallback((side: 0 | 1) => (el: HTMLDivElement | null) => { bodies.current[side] = el; }, []);
+  const onScroll = useCallback((side: 0 | 1) => (e: UIEvent<HTMLDivElement>) => {
+    const other = bodies.current[side === 0 ? 1 : 0];
+    if (other && other.scrollTop !== e.currentTarget.scrollTop) other.scrollTop = e.currentTarget.scrollTop;
+  }, []);
+  return { filter, setFilter, query, setQuery, rows, pages: 1, bodyRef, onScroll };
 }
 
 const th: CSSProperties = { textAlign: "left", fontWeight: 600, borderBottom: "2px solid var(--ink)", padding: "0 6px 4px", height: HEAD_H - 6, verticalAlign: "bottom" };
 const td: CSSProperties = { borderBottom: "1px solid color-mix(in srgb, var(--ink) 45%, transparent)", padding: "0 6px", height: ROW_H - 1, overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" };
 
-function pageRows(state: LogState, page: number) {
-  return state.rows.slice(page * LOG_ROWS, page * LOG_ROWS + LOG_ROWS);
-}
 
 function monthName(r: Read) {
   if (r.status === "reading") return "Now";
@@ -71,10 +79,10 @@ function rowProps(r: Read, openRead: (id: string) => void) {
   };
 }
 
-export function LogLeft({ state, page }: { state: LogState; page: number }) {
+export function LogLeft({ state }: { state: LogState; page?: number }) {
   const { reads } = useJournal();
   const { openRead, openAdd } = useNav();
-  const rows = pageRows(state, page);
+  const rows = state.rows;
   const finishedCount = reads.filter((r) => r.status === "finished").length;
 
   // Month dividers written in the margin.
@@ -83,7 +91,7 @@ export function LogLeft({ state, page }: { state: LogState; page: number }) {
     const name = monthName(r);
     const last = months[months.length - 1];
     if (last && last.name === name) last.h += ROW_H;
-    else months.push({ name, top: TABLE_TOP + HEAD_H + i * ROW_H + 3, h: ROW_H - 6 });
+    else months.push({ name, top: i * ROW_H + 3, h: ROW_H - 6 });
   });
 
   return (
@@ -94,32 +102,42 @@ export function LogLeft({ state, page }: { state: LogState; page: number }) {
         {finishedCount} book{finishedCount === 1 ? "" : "s"} finished · newest first
       </MonoLabel>
 
-      {months.map((m, i) => (
-        <div key={`${m.name}-${i}`} aria-hidden="true"
-          style={{ position: "absolute", left: 38, top: m.top, height: m.h, width: 34, display: "flex", alignItems: "center", justifyContent: "center", borderRight: "1.5px solid var(--pencil-soft)" }}>
-          <span className="hand" style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", fontSize: 18, fontWeight: 600, color: "var(--pencil)", whiteSpace: "nowrap", overflow: "hidden", maxHeight: m.h }}>
-            {m.h > 60 ? m.name : m.name.slice(0, 3)}
-          </span>
-        </div>
-      ))}
-
       {rows.length ? (
-        <table style={{ position: "absolute", left: 82, top: TABLE_TOP, width: 498, tableLayout: "fixed", borderCollapse: "collapse" }}>
-          <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>Reading log: titles</caption>
-          <thead className="hand" style={{ fontSize: 24 }}>
-            <tr><th style={{ ...th, width: 36 }}>#</th><th style={{ ...th, width: 222 }}>Title</th><th style={{ ...th, width: 160 }}>Author</th><th style={{ ...th, width: 80 }}>Finished</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id} {...rowProps(r, openRead)}>
-                <td className="mono" style={{ ...td, fontSize: 13, color: "var(--pencil)" }}>{r.n ?? "·"}</td>
-                <td className="hand" style={{ ...td, fontSize: 22, fontWeight: 600 }}>{r.book.title}</td>
-                <td className="hand" style={{ ...td, fontSize: 21 }}>{r.book.authors[0] ?? ""}</td>
-                <td className="mono" style={{ ...td, fontSize: 13 }}>{r.status === "reading" ? "reading" : r.status === "dnf" ? "dnf" : formatDay(r.finished_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <>
+          <table style={{ position: "absolute", left: 82, top: TABLE_TOP, width: 498, tableLayout: "fixed", borderCollapse: "collapse" }}>
+            <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>Reading log: titles</caption>
+            <thead className="hand" style={{ fontSize: 24 }}>
+              <tr><th style={{ ...th, width: 36 }}>#</th><th style={{ ...th, width: 222 }}>Title</th><th style={{ ...th, width: 160 }}>Author</th><th style={{ ...th, width: 80 }}>Finished</th></tr>
+            </thead>
+          </table>
+          <div ref={state.bodyRef(0)} onScroll={state.onScroll(0)} className="log-scroll log-scroll-quiet"
+            style={{ position: "absolute", left: 38, top: BODY_TOP, width: 542, height: BODY_H, overflowY: "auto", overscrollBehavior: "contain" }}>
+            <div style={{ position: "relative", height: rows.length * ROW_H }}>
+              {months.map((m, i) => (
+                <div key={`${m.name}-${i}`} aria-hidden="true"
+                  style={{ position: "absolute", left: 0, top: m.top, height: m.h, width: 34, display: "flex", alignItems: "center", justifyContent: "center", borderRight: "1.5px solid var(--pencil-soft)" }}>
+                  <span className="hand" style={{ writingMode: "vertical-rl", transform: "rotate(180deg)", fontSize: 18, fontWeight: 600, color: "var(--pencil)", whiteSpace: "nowrap", overflow: "hidden", maxHeight: m.h }}>
+                    {m.h > 60 ? m.name : m.name.slice(0, 3)}
+                  </span>
+                </div>
+              ))}
+              <table style={{ position: "absolute", left: 44, top: 0, width: 498, tableLayout: "fixed", borderCollapse: "collapse" }}>
+                <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>Reading log</caption>
+                <colgroup><col style={{ width: 36 }} /><col style={{ width: 222 }} /><col style={{ width: 160 }} /><col style={{ width: 80 }} /></colgroup>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id} {...rowProps(r, openRead)}>
+                      <td className="mono" style={{ ...td, fontSize: 13, color: "var(--pencil)" }}>{r.n ?? "·"}</td>
+                      <td className="hand" style={{ ...td, fontSize: 22, fontWeight: 600 }}>{r.book.title}</td>
+                      <td className="hand" style={{ ...td, fontSize: 21 }}>{r.book.authors[0] ?? ""}</td>
+                      <td className="mono" style={{ ...td, fontSize: 13 }}>{r.status === "reading" ? "reading" : r.status === "dnf" ? "dnf" : formatDay(r.finished_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
       ) : (
         <div style={{ marginTop: 60, maxWidth: 400 }}>
           <p className="hand" style={{ fontSize: 28, margin: 0 }}>
@@ -134,10 +152,10 @@ export function LogLeft({ state, page }: { state: LogState; page: number }) {
   );
 }
 
-export function LogRight({ state, page }: { state: LogState; page: number }) {
+export function LogRight({ state }: { state: LogState; page?: number }) {
   const { year, profile } = useJournal();
   const { openRead } = useNav();
-  const rows = pageRows(state, page);
+  const rows = state.rows;
   const [searching, setSearching] = useState(state.query !== "");
   const filters: [LogFilter, string][] = [["all", "all"], ["year", String(year)], ["rereads", "re-reads"]];
 
@@ -173,33 +191,42 @@ export function LogRight({ state, page }: { state: LogState; page: number }) {
       </div>
 
       {rows.length > 0 && (
-        <table style={{ position: "absolute", left: 18, top: TABLE_TOP, width: 418, tableLayout: "fixed", borderCollapse: "collapse" }}>
-          <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>Reading log: details</caption>
-          <thead className="hand" style={{ fontSize: 24 }}>
-            <tr><th style={{ ...th, width: 64 }}>Pages</th><th style={{ ...th, width: 116 }}>Rating</th><th style={{ ...th, width: 84 }}>Format</th><th style={{ ...th, width: 92 }}>Source</th><th style={{ ...th, width: 62 }}>Genre</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              const c = readColour(r, profile?.genre_colours);
-              return (
-                <tr key={r.id} {...rowProps(r, openRead)} tabIndex={-1}>
-                  <td className="mono" style={{ ...td, fontSize: 13 }}>{r.book.page_count ?? "—"}</td>
-                  <td style={{ ...td, fontSize: 15, color: "#B07A12", letterSpacing: 1 }} aria-label={r.rating ? `${r.rating} stars` : "not rated"}>
-                    {r.rating ? "★".repeat(Math.floor(r.rating)) + (r.rating % 1 ? "½" : "") : ""}
-                  </td>
-                  <td className="mono" style={{ ...td, fontSize: 13 }}>{r.format ?? ""}</td>
-                  <td className="mono" style={{ ...td, fontSize: 13 }}>{r.source ?? ""}</td>
-                  <td style={td}>
-                    <span role="img" aria-label={r.genre ?? "no genre"} title={r.genre ?? ""} style={{ display: "inline-block", width: 16, height: 16, borderRadius: "50%", background: c, verticalAlign: "middle" }} />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-      {state.pages > 1 && (
-        <MonoLabel style={{ position: "absolute", left: 18, bottom: 22 }}>spread {page + 1} of {state.pages}</MonoLabel>
+        <>
+          <table style={{ position: "absolute", left: 18, top: TABLE_TOP, width: 418, tableLayout: "fixed", borderCollapse: "collapse" }}>
+            <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>Reading log: details</caption>
+            <thead className="hand" style={{ fontSize: 24 }}>
+              <tr><th style={{ ...th, width: 64 }}>Pages</th><th style={{ ...th, width: 116 }}>Rating</th><th style={{ ...th, width: 84 }}>Format</th><th style={{ ...th, width: 92 }}>Source</th><th style={{ ...th, width: 62 }}>Genre</th></tr>
+            </thead>
+          </table>
+          <div ref={state.bodyRef(1)} onScroll={state.onScroll(1)} className="log-scroll"
+            style={{ position: "absolute", left: 18, top: BODY_TOP, width: 444, height: BODY_H, overflowY: "auto", overscrollBehavior: "contain" }}>
+            <table style={{ width: 418, tableLayout: "fixed", borderCollapse: "collapse" }}>
+              <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>Reading log: details</caption>
+              <colgroup><col style={{ width: 64 }} /><col style={{ width: 116 }} /><col style={{ width: 84 }} /><col style={{ width: 92 }} /><col style={{ width: 62 }} /></colgroup>
+              <tbody>
+                {rows.map((r) => {
+                  const c = readColour(r, profile?.genre_colours);
+                  return (
+                    <tr key={r.id} {...rowProps(r, openRead)} tabIndex={-1}>
+                      <td className="mono" style={{ ...td, fontSize: 13 }}>{r.book.page_count ?? "—"}</td>
+                      <td style={{ ...td, fontSize: 15, color: "#B07A12", letterSpacing: 1 }} aria-label={r.rating ? `${r.rating} stars` : "not rated"}>
+                        {r.rating ? "★".repeat(Math.floor(r.rating)) + (r.rating % 1 ? "½" : "") : ""}
+                      </td>
+                      <td className="mono" style={{ ...td, fontSize: 13 }}>{r.format ?? ""}</td>
+                      <td className="mono" style={{ ...td, fontSize: 13 }}>{r.source ?? ""}</td>
+                      <td style={td}>
+                        <span role="img" aria-label={r.genre ?? "no genre"} title={r.genre ?? ""} style={{ display: "inline-block", width: 16, height: 16, borderRadius: "50%", background: c, verticalAlign: "middle" }} />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {rows.length * ROW_H > BODY_H && (
+            <MonoLabel style={{ position: "absolute", left: 18, bottom: 26 }}>{rows.length} books · scroll for more</MonoLabel>
+          )}
+        </>
       )}
     </div>
   );

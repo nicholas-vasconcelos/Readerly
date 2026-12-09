@@ -29,13 +29,12 @@ Open http://localhost:3000. In development, http://localhost:3000/journal?demo o
 
 ## What's in the journal
 
-- **Contents, Reading log, book pages**: every read, with rating, format, review and dates.
+- **Contents, Reading log, book pages**: every read in one scrolling ledger, with rating, format, review and dates. A book page shows a short description from Open Library or Google Books, and its title and author link to Goodreads.
 - **Bookshelf**: this year's spines, sorted by genre, rating, format or month.
 - **Yearly goal**: a thermometer, a stack of books and a "Next up" list.
 - **Trackers**: books per month, ratings, page counts, formats, genres.
 - **Book Tetris**: each book drops in as a piece shaped by its genre.
-- **Spreads**: free pages built from headings, sticky notes, stickers, washi tape, book photos and live trackers. Drag pieces anywhere (across the gutter too), nudge them with the arrow keys, and they save themselves.
-- **Sharing**: "share" on the desk turns the open spread into a square picture, a story picture (the pages stacked) or an A4 print, with an optional caption. The picture is made in the browser.
+- **Sharing**: "share" on the desk turns the open pages into a square picture, a story picture (the pages stacked) or an A4 print, with an optional caption. The picture is made in the browser.
 - **Inside back cover (settings)**: paper (dots, lined, plain, kraft), cover cloth colour, the colour keys, Goodreads or StoryGraph CSV import, account and data download, and the public shelf switch.
 - **Public shelf**: with the switch on, `/shelf/<handle>` shows a read-only card and this year's spines. It is not indexed by search engines.
 
