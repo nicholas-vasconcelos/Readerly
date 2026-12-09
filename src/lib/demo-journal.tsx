@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { genreColour } from "@/lib/design";
-import { JournalContext, type JournalState } from "@/lib/journal-store";
+import { JournalContext, toRow, type JournalState } from "@/lib/journal-store";
 import type { Book, Entry, Goal, GoalBook, Profile, Read, Spread } from "@/lib/types";
 
 /**
@@ -40,13 +40,13 @@ export function build(year: number) {
     const id = `b${i}`;
     books.push({ id, user_id, isbn13: null, ol_key: null, title, authors: [author], page_count: pages, pub_year: pub, cover_url: null, genres: [genre] });
     entries.push({
-      id: `e${i}`, user_id, book_id: id, status: "finished", started_at: null, finished_at: `${year}-${md}`, rating, format, source,
+      id: `e${i}`, user_id, book_id: id, status: "finished", started_at: null, finished_at: `${year}-${md}`, rating, format, formats: format ? [format] : [], source,
       genre, colour: genreColour(genre), review: i === 0 ? "Haunting and quietly brilliant. I kept changing my mind about Grace, which I think is the point." : null,
       quote: null, current_page: null, is_reread: false, shelf_position: null, created_at: `${year}-${md}T20:00:00Z`,
     });
   });
   books.push({ id: "b-now", user_id, isbn13: null, ol_key: null, title: "The Thursday Murder Club", authors: ["Richard Osman"], page_count: 400, pub_year: 2020, cover_url: null, genres: ["mystery"] });
-  entries.unshift({ id: "e-now", user_id, book_id: "b-now", status: "reading", started_at: `${year}-11-01`, finished_at: null, rating: null, format: "paper", source: "library", genre: "mystery", colour: genreColour("mystery"), review: null, quote: null, current_page: 212, is_reread: false, shelf_position: null, created_at: `${year}-11-01T20:00:00Z` });
+  entries.unshift({ id: "e-now", user_id, book_id: "b-now", status: "reading", started_at: `${year}-11-01`, finished_at: null, rating: null, format: "paper", formats: ["paper"], source: "library", genre: "mystery", colour: genreColour("mystery"), review: null, quote: null, current_page: 212, is_reread: false, shelf_position: null, created_at: `${year}-11-01T20:00:00Z` });
   // Planned for the goal but not started yet.
   [["Babel", "R. F. Kuang", 545], ["Station Eleven", "Emily St. John Mandel", 333], ["Middlemarch", "George Eliot", 880]].forEach(([title, author, pages], i) => {
     books.push({ id: `b-plan${i}`, user_id, isbn13: null, ol_key: null, title: title as string, authors: [author as string], page_count: pages as number, pub_year: null, cover_url: null, genres: [] });
@@ -87,7 +87,7 @@ export function DemoJournalProvider({ children }: { children: ReactNode }) {
     reload: async () => {},
     addRead: async (nb, fields) => {
       const book: Book = { ...nb, id: `b${Date.now()}`, user_id: "demo" };
-      const entry: Entry = { id: `e${Date.now()}`, user_id: "demo", book_id: book.id, status: "finished", started_at: null, finished_at: null, rating: null, format: null, source: null, genre: null, colour: null, review: null, quote: null, current_page: null, is_reread: false, shelf_position: null, created_at: new Date().toISOString(), ...fields };
+      const entry: Entry = { id: `e${Date.now()}`, user_id: "demo", book_id: book.id, status: "finished", started_at: null, finished_at: null, rating: null, format: null, formats: [], source: null, genre: null, colour: null, review: null, quote: null, current_page: null, is_reread: false, shelf_position: null, created_at: new Date().toISOString(), ...toRow(fields) } as Entry;
       setBooks((b) => [...b, book]);
       setEntries((e) => [entry, ...e]);
       return { ...entry, book };
@@ -102,12 +102,12 @@ export function DemoJournalProvider({ children }: { children: ReactNode }) {
     importReads: async (rows) => {
       const now = Date.now();
       const nb: Book[] = rows.map((r, i) => ({ ...r.book, id: `bi${now}-${i}`, user_id: "demo" }));
-      const ne: Entry[] = rows.map((r, i) => ({ id: `ei${now}-${i}`, user_id: "demo", book_id: nb[i].id, status: "finished", started_at: null, finished_at: null, rating: null, format: null, source: null, genre: null, colour: null, review: null, quote: null, current_page: null, is_reread: false, shelf_position: null, created_at: new Date().toISOString(), ...r.fields }));
+      const ne: Entry[] = rows.map((r, i) => ({ id: `ei${now}-${i}`, user_id: "demo", book_id: nb[i].id, status: "finished", started_at: null, finished_at: null, rating: null, format: null, formats: [], source: null, genre: null, colour: null, review: null, quote: null, current_page: null, is_reread: false, shelf_position: null, created_at: new Date().toISOString(), ...toRow(r.fields) }) as Entry);
       setBooks((b) => [...b, ...nb]);
       setEntries((e) => [...ne, ...e]);
       return { added: rows.length, already: 0 };
     },
-    updateEntry: async (id, fields) => setEntries((e) => e.map((x) => (x.id === id ? { ...x, ...fields } : x))),
+    updateEntry: async (id, fields) => setEntries((e) => e.map((x) => (x.id === id ? ({ ...x, ...toRow(fields) } as Entry) : x))),
     updateBook: async (id, fields) => setBooks((b) => b.map((x) => (x.id === id ? { ...x, ...fields } : x))),
     deleteEntry: async (id) => setEntries((e) => e.filter((x) => x.id !== id)),
     updateProfile: async (fields) => setProfile((p) => ({ ...p, ...fields })),

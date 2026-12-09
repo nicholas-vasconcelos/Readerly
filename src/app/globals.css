@@ -243,3 +243,17 @@ body {
 .log-scroll { scrollbar-width: thin; scrollbar-color: var(--pencil-soft) transparent; }
 .log-scroll-quiet { scrollbar-width: none; }
 .log-scroll-quiet::-webkit-scrollbar { display: none; }
+
+/* The rubbish bin on a book page: its lid tips open on hover. */
+.bin-button { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: transparent; border: none; color: var(--pencil-soft); cursor: pointer; transition: color .15s, background .15s; }
+.bin-button:hover, .bin-button:focus-visible { color: var(--stamp); background: rgba(166, 60, 50, .08); }
+.bin-button .bin-lid { transform-box: fill-box; transform-origin: 0% 100%; transition: transform .2s ease; }
+.bin-button:hover .bin-lid, .bin-button:focus-visible .bin-lid { transform: rotate(-14deg) translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .bin-button .bin-lid { transition: none; } }
+
+/* Stats page: blocks, spines and the ring lift a little under the pointer. */
+.stat-block, .stat-spine { transition: transform .15s ease, filter .15s ease; }
+.stat-block:hover, .stat-spine:hover { transform: translateY(-3px); filter: brightness(1.08); }
+.ring-arc { transition: stroke-width .15s ease; }
+.ring-arc:hover { stroke-width: 36px; }
+@media (prefers-reduced-motion: reduce) { .stat-block, .stat-spine, .ring-arc { transition: none; } }

@@ -192,30 +192,31 @@ export function LogRight({ state }: { state: LogState; page?: number }) {
 
       {rows.length > 0 && (
         <>
-          <table style={{ position: "absolute", left: 18, top: TABLE_TOP, width: 418, tableLayout: "fixed", borderCollapse: "collapse" }}>
+          <table style={{ position: "absolute", left: 18, top: TABLE_TOP, width: 474, tableLayout: "fixed", borderCollapse: "collapse" }}>
             <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>Reading log: details</caption>
             <thead className="hand" style={{ fontSize: 24 }}>
-              <tr><th style={{ ...th, width: 64 }}>Pages</th><th style={{ ...th, width: 116 }}>Rating</th><th style={{ ...th, width: 84 }}>Format</th><th style={{ ...th, width: 92 }}>Source</th><th style={{ ...th, width: 62 }}>Genre</th></tr>
+              <tr><th style={{ ...th, width: 56 }}>Pages</th><th style={{ ...th, width: 92 }}>Rating</th><th style={{ ...th, width: 96 }}>Format</th><th style={{ ...th, width: 78 }}>Source</th><th style={{ ...th, width: 152 }}>Genre</th></tr>
             </thead>
           </table>
           <div ref={state.bodyRef(1)} onScroll={state.onScroll(1)} className="log-scroll"
-            style={{ position: "absolute", left: 18, top: BODY_TOP, width: 444, height: BODY_H, overflowY: "auto", overscrollBehavior: "contain" }}>
-            <table style={{ width: 418, tableLayout: "fixed", borderCollapse: "collapse" }}>
+            style={{ position: "absolute", left: 18, top: BODY_TOP, width: 500, height: BODY_H, overflowY: "auto", overscrollBehavior: "contain" }}>
+            <table style={{ width: 474, tableLayout: "fixed", borderCollapse: "collapse" }}>
               <caption style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>Reading log: details</caption>
-              <colgroup><col style={{ width: 64 }} /><col style={{ width: 116 }} /><col style={{ width: 84 }} /><col style={{ width: 92 }} /><col style={{ width: 62 }} /></colgroup>
+              <colgroup><col style={{ width: 56 }} /><col style={{ width: 92 }} /><col style={{ width: 96 }} /><col style={{ width: 78 }} /><col style={{ width: 152 }} /></colgroup>
               <tbody>
                 {rows.map((r) => {
                   const c = readColour(r, profile?.genre_colours);
                   return (
                     <tr key={r.id} {...rowProps(r, openRead)} tabIndex={-1}>
                       <td className="mono" style={{ ...td, fontSize: 13 }}>{r.book.page_count ?? "—"}</td>
-                      <td style={{ ...td, fontSize: 15, color: "#B07A12", letterSpacing: 1 }} aria-label={r.rating ? `${r.rating} stars` : "not rated"}>
+                      <td style={{ ...td, fontSize: 14, color: "#B07A12", letterSpacing: 0 }} aria-label={r.rating ? `${r.rating} stars` : "not rated"}>
                         {r.rating ? "★".repeat(Math.floor(r.rating)) + (r.rating % 1 ? "½" : "") : ""}
                       </td>
-                      <td className="mono" style={{ ...td, fontSize: 13 }}>{r.format ?? ""}</td>
+                      <td className="mono" title={r.formats.join(", ")} style={{ ...td, fontSize: r.formats.length > 1 ? 11 : 13, whiteSpace: r.formats.length > 2 ? "normal" : "nowrap", lineHeight: 1.1 }}>{r.formats.join(" + ")}</td>
                       <td className="mono" style={{ ...td, fontSize: 13 }}>{r.source ?? ""}</td>
-                      <td style={td}>
-                        <span role="img" aria-label={r.genre ?? "no genre"} title={r.genre ?? ""} style={{ display: "inline-block", width: 16, height: 16, borderRadius: "50%", background: c, verticalAlign: "middle" }} />
+                      <td className="hand" style={{ ...td, fontSize: 18 }} title={r.genre ?? ""}>
+                        <span aria-hidden="true" style={{ display: "inline-block", width: 13, height: 13, borderRadius: "50%", background: c, verticalAlign: "-1px", marginRight: 6 }} />
+                        {r.genre ?? <span style={{ color: "var(--pencil-soft)" }}>—</span>}
                       </td>
                     </tr>
                   );

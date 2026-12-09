@@ -25,7 +25,10 @@ export type Entry = {
   started_at: string | null;
   finished_at: string | null;
   rating: number | null;
+  /** The first of formats, kept for older clients. */
   format: Format | null;
+  /** Every format the book was read in. */
+  formats: Format[];
   source: Source | null;
   genre: string | null;
   colour: string | null;
