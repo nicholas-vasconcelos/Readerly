@@ -9,8 +9,9 @@ export const PAGE_W = 584;
 export const PAGE_H = 776;
 const BOOK_W = 1200;
 const BOOK_H = 800;
-/** Room around the book for tabs, the pen and the ribbon. */
-const STAGE_W = 1340;
+/** Room around the book for tabs, the ribbon, and the pen on the desk to the left. */
+const PEN_ROOM = 130;
+const STAGE_W = 1340 + PEN_ROOM;
 const STAGE_H = 900;
 
 export type BookProps = {
@@ -171,7 +172,7 @@ function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, sp
     <main className={tablet ? "" : "desk"} style={{ position: "fixed", inset: 0, overflow: "hidden", background: tablet ? "var(--desk)" : undefined }}>
       {desk}
       <div style={{ position: "absolute", left: "50%", top: "50%", width: STAGE_W, height: STAGE_H, transform: `translate(-50%, -50%) scale(${scale})`, transformOrigin: "center" }}>
-        <div data-book style={{ position: "absolute", left: 70, top: 50, width: BOOK_W, height: BOOK_H, perspective: 2600 }}>
+        <div data-book style={{ position: "absolute", left: 70 + PEN_ROOM, top: 50, width: BOOK_W, height: BOOK_H, perspective: 2600 }}>
           {showTabs && <Tabs active={active} onTab={onTab} />}
           <div style={{ position: "absolute", inset: 0, background: "var(--cover)", borderRadius: 10, boxShadow: "0 26px 40px rgba(0,0,0,.45)" }} />
           <section key={reduced ? `l-${spreadKey}` : "l"} className={`settle ${leftClassName ?? "dots page-left"}`}
@@ -197,8 +198,8 @@ function DesktopBook({ active, left, right, folios, leftClassName, leftStyle, sp
           )}
           {showPen && (
             <button type="button" className="pen" data-no-share onClick={onPen} aria-label="Add a new book (N)"
-              style={{ position: "absolute", left: 22, top: 372, width: 60, height: 354, padding: 0, background: "transparent", border: "none", cursor: "pointer", zIndex: 30, transform: "rotate(4deg)" }}>
-              {/* Rests in the left page's outer margin, clear of the writing. */}
+              style={{ position: "absolute", left: -150, top: 380, width: 60, height: 354, padding: 0, background: "transparent", border: "none", cursor: "pointer", zIndex: 30, transform: "rotate(4deg)" }}>
+              {/* Lies on the desk to the left of the book, beyond the tabs, so it never covers a page. */}
               <span className="pen-body"><PenSvg width={60} height={354} /></span>
               <span aria-hidden="true" className="pen-note hand">add a new book</span>
             </button>
