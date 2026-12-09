@@ -4,7 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { FORMATS, SOURCES, genreColour } from "@/lib/design";
 import { readColour, useJournal } from "@/lib/journal-store";
 import { findDescription } from "@/lib/lookup";
-import type { Read, Status } from "@/lib/types";
+import type { Format, Read, Status } from "@/lib/types";
 import { useNav } from "@/components/journal/nav";
 import { GenrePicker } from "@/components/GenrePicker";
 import { Cover, MonoLabel, StarPicker, Stars, Washi, formatDay, todayIso } from "@/components/ink";
@@ -12,7 +12,7 @@ import { Cover, MonoLabel, StarPicker, Stars, Washi, formatDay, todayIso } from 
 type Draft = {
   title: string; author: string; pages: string; year: string; cover: string;
   status: Status; started: string; finished: string; rating: number | null;
-  format: Read["format"]; source: Read["source"]; genre: string | null;
+  formats: Format[]; source: Read["source"]; genre: string | null;
   review: string; quote: string; currentPage: string;
 };
 
@@ -21,7 +21,7 @@ function toDraft(r: Read): Draft {
     title: r.book.title, author: r.book.authors.join(", "), pages: r.book.page_count?.toString() ?? "",
     year: r.book.pub_year?.toString() ?? "", cover: r.book.cover_url ?? "",
     status: r.status, started: r.started_at ?? "", finished: r.finished_at ?? "", rating: r.rating,
-    format: r.format, source: r.source, genre: r.genre, review: r.review ?? "", quote: r.quote ?? "",
+    formats: r.formats, source: r.source, genre: r.genre, review: r.review ?? "", quote: r.quote ?? "",
     currentPage: r.current_page?.toString() ?? "",
   };
 }
@@ -61,7 +61,7 @@ export function useDetailState(entryId: string | undefined): DetailState {
       await updateEntry(read.id, {
         status: draft.status, started_at: draft.started || null,
         finished_at: draft.status === "finished" ? draft.finished || todayIso() : draft.finished || null,
-        rating: draft.rating, format: draft.format, source: draft.source, genre: draft.genre,
+        rating: draft.rating, formats: draft.formats, source: draft.source, genre: draft.genre,
         colour: draft.genre ? genreColour(draft.genre) : null,
         review: draft.review.trim() || null, quote: draft.quote.trim() || null, current_page: num(draft.currentPage),
       });
@@ -185,7 +185,7 @@ export function DetailLeft({ state }: { state: DetailState }) {
           <dl className="mono" style={{ margin: "8px 0 0", display: "grid", gridTemplateColumns: "auto 1fr", gap: "12px 14px", ...field }}>
             <Row label="pages">{b.page_count ?? "—"}</Row>
             <Row label="published">{b.pub_year ?? "—"}</Row>
-            <Row label="format">{read.format ?? "—"}</Row>
+            <Row label="format">{read.formats.length ? read.formats.join(" · ") : "—"}</Row>
             <Row label="source">{read.source ?? "—"}</Row>
             <Row label="started">{formatDay(read.started_at) || "—"}</Row>
             <Row label={read.status === "finished" ? "finished" : "status"}>{read.status === "finished" ? formatDay(read.finished_at, true) : read.status === "dnf" ? "did not finish" : `reading${read.current_page ? `, p. ${read.current_page}` : ""}`}</Row>
@@ -240,7 +240,7 @@ export function DetailRight({ state }: { state: DetailState }) {
       const { book } = read;
       const next = await addRead(
         { isbn13: book.isbn13, ol_key: book.ol_key, title: book.title, authors: book.authors, page_count: book.page_count, pub_year: book.pub_year, cover_url: book.cover_url, genres: book.genres },
-        { status: "reading", started_at: todayIso(), is_reread: true, format: read.format, source: read.source, genre: read.genre, colour: read.colour },
+        { status: "reading", started_at: todayIso(), is_reread: true, formats: read.formats, source: read.source, genre: read.genre, colour: read.colour },
       );
       openRead(next.id);
     } finally {
@@ -249,7 +249,7 @@ export function DetailRight({ state }: { state: DetailState }) {
   };
 
   const remove = async () => {
-    if (!window.confirm(`Tear "${read.book.title}" out of the journal? This can't be undone.`)) return;
+    if (!window.confirm(`Delete "${read.book.title}" from the journal? This can't be undone.`)) return;
     setBusy(true);
     try {
       await deleteEntry(read.id);
@@ -266,7 +266,7 @@ export function DetailRight({ state }: { state: DetailState }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <span className="mono" style={{ fontSize: 13, color: "var(--pencil)", width: 60 }}>format</span>
           {FORMATS.map((f) => (
-            <button key={f} type="button" className="stamp" aria-pressed={draft.format === f} onClick={() => setDraft({ ...draft, format: draft.format === f ? null : f })} style={{ minHeight: 38, padding: "2px 10px", fontSize: 15 }}>{f}</button>
+            <button key={f} type="button" className="stamp" aria-pressed={draft.formats.includes(f)} onClick={() => setDraft({ ...draft, formats: draft.formats.includes(f) ? draft.formats.filter((x) => x !== f) : FORMATS.filter((x) => x === f || draft.formats.includes(x)) })} style={{ minHeight: 38, padding: "2px 10px", fontSize: 15 }}>{f}</button>
           ))}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -333,9 +333,12 @@ export function DetailRight({ state }: { state: DetailState }) {
             Re-read
           </button>
         )}
-        <button type="button" onClick={() => void remove()} disabled={busy} className="hand"
-          style={{ fontSize: 19, background: "transparent", border: "none", color: "var(--pencil-soft)", cursor: "pointer", minHeight: 44 }}>
-          tear out this page
+        <button type="button" onClick={() => void remove()} disabled={busy} className="bin-button" aria-label={`Delete ${read.book.title} from the journal`} title="Delete this book">
+          <svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path className="bin-lid" d="M3 6.5 H23 M10 6.5 V4 Q10 2.5 11.5 2.5 H14.5 Q16 2.5 16 4 V6.5" />
+            <path d="M5 9 L6.6 24.2 Q6.8 25.5 8.1 25.5 H17.9 Q19.2 25.5 19.4 24.2 L21 9" />
+            <path d="M10.3 12 L10.8 22 M15.7 12 L15.2 22" />
+          </svg>
         </button>
       </div>
     </div>

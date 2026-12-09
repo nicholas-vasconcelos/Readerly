@@ -30,7 +30,8 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
   const [status, setStatus] = useState<"finished" | "reading">("finished");
   const [finishedOn, setFinishedOn] = useState(todayIso());
   const [rating, setRating] = useState<number | null>(null);
-  const [format, setFormat] = useState<Format | null>("paper");
+  const [formats, setFormats] = useState<Format[]>(["paper"]);
+  const toggleFormat = (f: Format) => setFormats((all) => (all.includes(f) ? all.filter((x) => x !== f) : FORMATS.filter((x) => x === f || all.includes(x))));
   const [source, setSource] = useState<Source | null>(null);
   const [genre, setGenre] = useState<string | null>(null);
   const [review, setReview] = useState("");
@@ -120,7 +121,7 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
         {
           status, finished_at: status === "finished" ? finishedOn || todayIso() : null,
           started_at: status === "reading" ? todayIso() : null,
-          rating, format, source, genre, colour: genre ? genreColour(genre) : null, review: review.trim() || null,
+          rating, formats, source, genre, colour: genre ? genreColour(genre) : null, review: review.trim() || null,
         },
       );
       onAdded(read);
@@ -251,11 +252,11 @@ export function QuickAdd({ onClose, onAdded }: { onClose: () => void; onAdded: (
               )}
 
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <span className="mono" style={{ width: 84, fontSize: 13, color: "var(--pencil)", flex: "none" }}>format</span>
+                <span className="mono" style={{ width: 84, fontSize: 13, color: "var(--pencil)", flex: "none" }}>format<br />(any)</span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   {FORMATS.map((f, i) => (
-                    <button key={f} type="button" className="stamp" aria-pressed={format === f} onClick={() => setFormat(format === f ? null : f)}
-                      style={{ minHeight: 38, padding: "2px 10px", fontSize: 15, transform: format === f ? `rotate(${i % 2 ? 2 : -2}deg)` : undefined }}>{f}</button>
+                    <button key={f} type="button" className="stamp" aria-pressed={formats.includes(f)} onClick={() => toggleFormat(f)}
+                      style={{ minHeight: 38, padding: "2px 10px", fontSize: 15, transform: formats.includes(f) ? `rotate(${i % 2 ? 2 : -2}deg)` : undefined }}>{f}</button>
                   ))}
                 </div>
               </div>

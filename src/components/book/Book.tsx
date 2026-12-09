@@ -42,10 +42,10 @@ export type BookProps = {
   overlay?: ReactNode;
 };
 
-/** The page number in the corner; when there is a page to turn to, it sits beside a big round arrow. */
-function Folio({ side, children, onClick }: { side: "left" | "right"; children: ReactNode; onClick?: () => void }) {
+/** A big round arrow in the bottom corner when there is a page to turn to. Pages carry no numbers. */
+function Folio({ side, onClick }: { side: "left" | "right"; children?: ReactNode; onClick?: () => void }) {
   const style: CSSProperties = { position: "absolute", bottom: 12, [side]: 18, fontSize: 15, color: "var(--pencil)" };
-  if (!onClick) return <span className="serif" style={{ ...style, bottom: 18, [side]: 26 }}>{children}</span>;
+  if (!onClick) return null;
   return (
     <button type="button" onClick={onClick} className="serif folio-turn" aria-label={side === "left" ? "Previous page" : "Next page"}
       style={{ ...style, background: "transparent", border: "none", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", gap: 10, flexDirection: side === "left" ? "row" : "row-reverse" }}>
@@ -54,7 +54,6 @@ function Folio({ side, children, onClick }: { side: "left" | "right"; children: 
           <path d={side === "left" ? "M21 13 H6 M12 6 L5 13 L12 20" : "M5 13 H20 M14 6 L21 13 L14 20"} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </span>
-      {children}
     </button>
   );
 }

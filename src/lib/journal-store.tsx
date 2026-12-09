@@ -9,6 +9,18 @@ import type { Book, Entry, Goal, GoalBook, Profile, Read, Spread } from "@/lib/t
 export type NewBook = Omit<Book, "id" | "user_id">;
 export type EntryFields = Partial<Omit<Entry, "id" | "user_id" | "book_id" | "created_at">>;
 
+/** Rows from the database: ratings arrive as strings, and older rows only have a single format. */
+function toEntry(x: Entry): Entry {
+  return { ...x, rating: x.rating == null ? null : Number(x.rating), formats: x.formats?.length ? x.formats : x.format ? [x.format] : [] };
+}
+
+/** Keeps format (the first one) and formats in step, whichever of the two the caller set. */
+export function toRow(fields: EntryFields): EntryFields {
+  if (fields.formats) return { ...fields, format: fields.formats[0] ?? null };
+  if ("format" in fields) return { ...fields, formats: fields.format ? [fields.format] : [] };
+  return fields;
+}
+
 export type JournalState = {
   user: User;
   profile: Profile | null;
@@ -73,7 +85,7 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
       setSpreads((sp.data ?? []) as Spread[]);
       setProfile(p.data as Profile | null);
       setBooks((b.data ?? []) as Book[]);
-      setEntries(((e.data ?? []) as Entry[]).map((x) => ({ ...x, rating: x.rating == null ? null : Number(x.rating) })));
+      setEntries(((e.data ?? []) as Entry[]).map(toEntry));
       setGoal(g.data as Goal | null);
       if (g.data) {
         const gb = await db.from("goal_books").select("goal_id,book_id,position").eq("goal_id", g.data.id).order("position");
@@ -114,9 +126,9 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
       book = res.data as Book;
       setBooks((prev) => [...prev, book!]);
     }
-    const res = await db.from("reading_entries").insert({ ...fields, book_id: book.id, user_id: user.id }).select().single();
+    const res = await db.from("reading_entries").insert({ ...toRow(fields), book_id: book.id, user_id: user.id }).select().single();
     fail(res.error);
-    const entry = { ...(res.data as Entry), rating: res.data.rating == null ? null : Number(res.data.rating) };
+    const entry = toEntry(res.data as Entry);
     setEntries((prev) => [entry, ...prev]);
     return { ...entry, book };
   }, [books, user.id]);
@@ -159,13 +171,13 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
       const k = `${b.id}|${fields.status ?? "finished"}|${fields.finished_at ?? ""}`;
       if (have.has(k)) return [];
       have.add(k);
-      return [{ ...fields, book_id: b.id, user_id: user.id }];
+      return [{ ...toRow(fields), book_id: b.id, user_id: user.id }];
     });
     const inserted: Entry[] = [];
     for (let i = 0; i < newEntries.length; i += 200) {
       const res = await db.from("reading_entries").insert(newEntries.slice(i, i + 200)).select();
       fail(res.error);
-      inserted.push(...((res.data ?? []) as Entry[]).map((x) => ({ ...x, rating: x.rating == null ? null : Number(x.rating) })));
+      inserted.push(...((res.data ?? []) as Entry[]).map(toEntry));
     }
     setBooks((prev) => [...prev, ...created]);
     setEntries((prev) => [...inserted, ...prev].sort((a, b) => (b.finished_at ?? "9999").localeCompare(a.finished_at ?? "9999")));
@@ -173,9 +185,9 @@ export function JournalProvider({ user, children }: { user: User; children: Reac
   }, [books, entries, user.id]);
 
   const updateEntry = useCallback<JournalState["updateEntry"]>(async (id, fields) => {
-    const res = await supabase().from("reading_entries").update(fields).eq("id", id).select().single();
+    const res = await supabase().from("reading_entries").update(toRow(fields)).eq("id", id).select().single();
     fail(res.error);
-    const entry = { ...(res.data as Entry), rating: res.data.rating == null ? null : Number(res.data.rating) };
+    const entry = toEntry(res.data as Entry);
     setEntries((prev) => prev.map((e) => (e.id === id ? entry : e)));
   }, []);
 
